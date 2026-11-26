@@ -170,6 +170,7 @@ export async function getAdminOverview(idToken: string) {
       maintenanceMode: boolean;
       rateLimitPerMinute: number;
       maxFileSizeMb: number;
+      liveHostingUrl?: string;
     };
   }>('/api/admin/overview', {
     headers: { Authorization: `Bearer ${idToken}` },
@@ -182,6 +183,7 @@ export async function updateAdminConfig(
     maintenanceMode?: boolean;
     rateLimitPerMinute?: number;
     maxFileSizeMb?: number;
+    liveHostingUrl?: string;
   }
 ) {
   return fetchWithRetry<{
@@ -190,6 +192,7 @@ export async function updateAdminConfig(
       maintenanceMode: boolean;
       rateLimitPerMinute: number;
       maxFileSizeMb: number;
+      liveHostingUrl?: string;
     };
   }>('/api/admin/config', {
     method: 'PUT',

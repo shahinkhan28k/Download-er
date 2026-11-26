@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { Router } from 'express';
+import { runtimeAdminSettings } from '../config/env.ts';
 import {
   buildAuthorizationUrl,
   completeOAuthCallback,
@@ -57,11 +58,14 @@ function renderCallbackHtml(payload: Record<string, unknown>, isError = false): 
 function hasValidOriginOrHeader(req: Request): boolean {
   if (req.headers['x-requested-with'] === 'XMLHttpRequest') return true;
   const origin = req.headers.origin;
+  const reqHost = typeof req.headers.host === 'string' ? req.headers.host : '';
   if (
     typeof origin === 'string' &&
-    /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|(capacitor|ionic|app):\/\/localhost|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app)$/i.test(
+    (/^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|(capacitor|ionic|app):\/\/localhost|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app)$/i.test(
       origin
-    )
+    ) ||
+      origin === runtimeAdminSettings.liveHostingUrl ||
+      (reqHost && origin === `https://${reqHost}`))
   ) {
     return true;
   }

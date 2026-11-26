@@ -227,6 +227,11 @@
         "maxFileSizeMb": {
           "type": "integer"
         },
+        "liveHostingUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^https://[^\\s]+$"
+        },
         "updatedBy": {
           "type": "string",
           "maxLength": 128

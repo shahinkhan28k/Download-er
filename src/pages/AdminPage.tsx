@@ -1,17 +1,31 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, RefreshCw, Save, ShieldCheck } from 'lucide-react';
+import { Activity, Globe, RefreshCw, Save, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import {
+  DEFAULT_REMOTE_API_BASE,
+  getApiBaseUrl,
+  isNativeCapacitorApp,
+  setCustomApiBaseUrl,
+} from '../config/apiBase';
 import { getAdminOverview, updateAdminConfig } from '../services/apiClient';
+import { getFirestoreRuntimeConfig, saveFirestoreRuntimeConfig } from '../services/firebase';
 import { formatBytes } from '../utils/formatters';
 
 export const AdminPage: React.FC = () => {
   const { user, isAdmin, getIdToken } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [data, setData] = useState<Awaited<ReturnType<typeof getAdminOverview>> | null>(null);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [rateLimit, setRateLimit] = useState(60);
   const [maxFileSizeMb, setMaxFileSizeMb] = useState(500);
+  const [liveHostingUrl, setLiveHostingUrl] = useState(() => {
+    if (!isNativeCapacitorApp() && typeof window !== 'undefined' && window.location.protocol === 'https:') {
+      return window.location.origin;
+    }
+    return getApiBaseUrl() || DEFAULT_REMOTE_API_BASE;
+  });
   const [saving, setSaving] = useState(false);
 
   const loadData = async () => {
@@ -24,11 +38,19 @@ export const AdminPage: React.FC = () => {
     try {
       const token = await getIdToken();
       if (!token) throw new Error('Missing Firebase ID token.');
-      const overview = await getAdminOverview(token);
+      const [overview, fsConfig] = await Promise.all([
+        getAdminOverview(token),
+        getFirestoreRuntimeConfig().catch(() => null),
+      ]);
       setData(overview);
-      setMaintenanceMode(overview.config.maintenanceMode);
-      setRateLimit(overview.config.rateLimitPerMinute);
-      setMaxFileSizeMb(overview.config.maxFileSizeMb);
+      setMaintenanceMode(fsConfig?.maintenanceMode ?? overview.config.maintenanceMode);
+      setRateLimit(fsConfig?.rateLimitPerMinute ?? overview.config.rateLimitPerMinute);
+      setMaxFileSizeMb(fsConfig?.maxFileSizeMb ?? overview.config.maxFileSizeMb);
+      if (fsConfig?.liveHostingUrl) {
+        setLiveHostingUrl(fsConfig.liveHostingUrl);
+      } else if (overview.config.liveHostingUrl) {
+        setLiveHostingUrl(overview.config.liveHostingUrl);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin overview.');
     } finally {
@@ -57,14 +79,39 @@ export const AdminPage: React.FC = () => {
     e.preventDefault();
     setSaving(true);
     setError(null);
+    setSavedNotice(null);
     try {
+      const cleanedDomain = liveHostingUrl.trim().replace(/\/+$/, '');
+      if (cleanedDomain && !/^https:\/\/[^\s]+$/i.test(cleanedDomain)) {
+        throw new Error('Live Hosting Domain must start with https://');
+      }
+
       const token = await getIdToken();
       if (!token) throw new Error('Missing Firebase ID token.');
-      await updateAdminConfig(token, {
-        maintenanceMode,
-        rateLimitPerMinute: rateLimit,
-        maxFileSizeMb,
-      });
+
+      await Promise.all([
+        updateAdminConfig(token, {
+          maintenanceMode,
+          rateLimitPerMinute: rateLimit,
+          maxFileSizeMb,
+          ...(cleanedDomain ? { liveHostingUrl: cleanedDomain } : {}),
+        }),
+        saveFirestoreRuntimeConfig(user?.email || 'admin', {
+          maintenanceMode,
+          rateLimitPerMinute: rateLimit,
+          maxFileSizeMb,
+          ...(cleanedDomain ? { liveHostingUrl: cleanedDomain } : {}),
+        }),
+      ]);
+
+      if (cleanedDomain && isNativeCapacitorApp()) {
+        setCustomApiBaseUrl(cleanedDomain);
+      }
+      setSavedNotice(
+        cleanedDomain
+          ? `Configuration saved to Firebase and synced for APKs under ${cleanedDomain}`
+          : 'Configuration saved to Firebase.'
+      );
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update configuration.');
@@ -92,6 +139,12 @@ export const AdminPage: React.FC = () => {
       {error && (
         <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 text-xs text-red-400">
           {error}
+        </div>
+      )}
+
+      {savedNotice && (
+        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs text-emerald-400">
+          {savedNotice}
         </div>
       )}
 
@@ -130,7 +183,34 @@ export const AdminPage: React.FC = () => {
             onSubmit={handleSave}
             className="rounded-2xl bg-white dark:bg-[#191919] border border-stone-200 dark:border-[#292929] p-5 space-y-4 text-xs"
           >
-            <h2 className="text-sm font-bold">Runtime Guardrails & Configuration</h2>
+            <h2 className="text-sm font-bold">Runtime Guardrails & Firebase Domain Sync</h2>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-medium inline-flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-[#FFD21F]" />
+                  Live Hosting Domain (APK & AAB Target)
+                </label>
+                {!isNativeCapacitorApp() && typeof window !== 'undefined' && window.location.protocol === 'https:' && (
+                  <button
+                    type="button"
+                    onClick={() => setLiveHostingUrl(window.location.origin)}
+                    className="text-[11px] font-semibold text-[#FFD21F] hover:underline"
+                  >
+                    Use Current Domain
+                  </button>
+                )}
+              </div>
+              <input
+                type="url"
+                value={liveHostingUrl}
+                onChange={(e) => setLiveHostingUrl(e.target.value)}
+                placeholder="https://your-live-domain.com"
+                className="w-full rounded-xl bg-stone-100 dark:bg-[#121212] border border-stone-300 dark:border-[#292929] p-2.5 font-mono-nums"
+              />
+              <p className="text-[11px] text-stone-500 dark:text-[#999999]">
+                Saved in Firebase Firestore. Any installed FlashDown APK automatically connects to this live domain.
+              </p>
+            </div>
             <label className="flex items-center justify-between">
               <span className="font-medium">Maintenance Mode</span>
               <input
@@ -170,7 +250,7 @@ export const AdminPage: React.FC = () => {
               className="min-h-[42px] px-5 rounded-xl bg-[#FFD21F] text-[#121212] font-bold inline-flex items-center gap-2"
             >
               <Save className="w-4 h-4" />
-              {saving ? 'Saving...' : 'Apply Runtime Config'}
+              {saving ? 'Syncing...' : 'Save & Sync Domain to Apps'}
             </button>
           </form>
 

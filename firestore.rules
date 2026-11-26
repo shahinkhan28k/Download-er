@@ -30,7 +30,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'shahinkhan28r@gmail.com'
+        request.auth.token.email == 'zannatunshuraiya@gmail.com'
       );
     }
 
@@ -124,10 +124,11 @@ service cloud.firestore {
 
     function isValidAppConfig(data) {
       return data.keys().hasAll(['maintenanceMode', 'rateLimitPerMinute', 'maxFileSizeMb', 'updatedAt'])
-        && data.keys().hasOnly(['maintenanceMode', 'rateLimitPerMinute', 'maxFileSizeMb', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['maintenanceMode', 'rateLimitPerMinute', 'maxFileSizeMb', 'liveHostingUrl', 'updatedBy', 'updatedAt'])
         && data.maintenanceMode is bool
         && data.rateLimitPerMinute is int && data.rateLimitPerMinute >= 5 && data.rateLimitPerMinute <= 1000
         && data.maxFileSizeMb is int && data.maxFileSizeMb >= 10 && data.maxFileSizeMb <= 2048
+        && (!('liveHostingUrl' in data) || (data.liveHostingUrl is string && data.liveHostingUrl.size() <= 500 && data.liveHostingUrl.matches('^https://[^\\s]+$')))
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
         && data.updatedAt is timestamp;
     }

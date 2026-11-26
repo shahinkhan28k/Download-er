@@ -1249,7 +1249,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               </button>
                               <div className="flex items-center justify-between gap-2 text-[11px]">
                                 <a
-                                  href={`${DEFAULT_REMOTE_API_BASE.replace(/\/+$/, '')}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ''}`}
+                                  href={`${(!isNativeCapacitorApp() && typeof window !== 'undefined' ? window.location.origin : getApiBaseUrl() || DEFAULT_REMOTE_API_BASE).replace(/\/+$/, '')}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ''}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-stone-500 dark:text-[#CCCCCC] hover:text-[#FFD21F] underline"
@@ -1259,7 +1259,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const url = `${DEFAULT_REMOTE_API_BASE.replace(/\/+$/, '')}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ''}`;
+                                    const baseOrigin = (!isNativeCapacitorApp() && typeof window !== 'undefined'
+                                      ? window.location.origin
+                                      : getApiBaseUrl() || DEFAULT_REMOTE_API_BASE
+                                    ).replace(/\/+$/, '');
+                                    const url = `${baseOrigin}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ''}`;
                                     void navigator.clipboard?.writeText(url).then(() => {
                                       setCopiedArtifactUrl(art.filename);
                                       window.setTimeout(() => setCopiedArtifactUrl(null), 1800);

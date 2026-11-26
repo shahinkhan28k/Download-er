@@ -4,8 +4,6 @@
 	"webDir": "dist",
 	"backgroundColor": "#121212",
 	"server": {
-		"url": "https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app",
-		"cleartext": false,
 		"androidScheme": "https",
 		"hostname": "localhost",
 		"allowNavigation": [
@@ -13,7 +11,8 @@
 			"ais-dev-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app",
 			"accounts.google.com",
 			"*.firebaseapp.com",
-			"*.googleapis.com"
+			"*.googleapis.com",
+			"*"
 		]
 	},
 	"android": {

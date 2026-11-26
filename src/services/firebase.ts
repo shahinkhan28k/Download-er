@@ -259,6 +259,72 @@ export async function syncPlaylistToFirestore(
   }
 }
 
+export interface FirestoreRuntimeConfig {
+  maintenanceMode: boolean;
+  rateLimitPerMinute: number;
+  maxFileSizeMb: number;
+  liveHostingUrl?: string;
+  updatedBy?: string;
+}
+
+export async function getFirestoreRuntimeConfig(): Promise<FirestoreRuntimeConfig | null> {
+  const path = 'appConfig/runtime';
+  try {
+    const snap = await getDocFromServer(doc(db, 'appConfig', 'runtime'));
+    if (!snap.exists()) return null;
+    const raw = snap.data() as Partial<FirestoreRuntimeConfig>;
+    return {
+      maintenanceMode: Boolean(raw.maintenanceMode),
+      rateLimitPerMinute:
+        typeof raw.rateLimitPerMinute === 'number' ? raw.rateLimitPerMinute : 60,
+      maxFileSizeMb: typeof raw.maxFileSizeMb === 'number' ? raw.maxFileSizeMb : 500,
+      liveHostingUrl:
+        typeof raw.liveHostingUrl === 'string' && /^https:\/\/[^\s]+$/i.test(raw.liveHostingUrl)
+          ? raw.liveHostingUrl.replace(/\/+$/, '')
+          : undefined,
+      updatedBy: typeof raw.updatedBy === 'string' ? raw.updatedBy : undefined,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      return null;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveFirestoreRuntimeConfig(
+  updatedByEmail: string,
+  config: {
+    maintenanceMode: boolean;
+    rateLimitPerMinute: number;
+    maxFileSizeMb: number;
+    liveHostingUrl?: string;
+  }
+): Promise<void> {
+  const path = 'appConfig/runtime';
+  const cleanedUrl = config.liveHostingUrl?.trim().replace(/\/+$/, '');
+  const safeRate = Math.min(1000, Math.max(5, Math.round(config.rateLimitPerMinute)));
+  const safeMaxMb = Math.min(2048, Math.max(10, Math.round(config.maxFileSizeMb)));
+
+  const payload: Record<string, unknown> = {
+    maintenanceMode: Boolean(config.maintenanceMode),
+    rateLimitPerMinute: safeRate,
+    maxFileSizeMb: safeMaxMb,
+    updatedBy: (updatedByEmail || 'admin').slice(0, 128),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (cleanedUrl && /^https:\/\/[^\s]+$/i.test(cleanedUrl)) {
+    payload.liveHostingUrl = cleanedUrl.slice(0, 500);
+  }
+
+  try {
+    await setDoc(doc(db, 'appConfig', 'runtime'), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 export async function deleteCurrentUserAccountAndData(): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
@@ -276,3 +342,4 @@ export async function deleteCurrentUserAccountAndData(): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, `users/${safeUid}`);
   }
 }
+

@@ -18,4 +18,12 @@ export const adminConfigUpdateSchema = z.object({
   maintenanceMode: z.boolean().optional(),
   rateLimitPerMinute: z.number().int().min(5).max(1000).optional(),
   maxFileSizeMb: z.number().int().min(10).max(2048).optional(),
+  liveHostingUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((val) => /^https:\/\/[^\s]+$/i.test(val), {
+      message: 'Live hosting URL must start with https://',
+    })
+    .optional(),
 });

@@ -23,7 +23,7 @@ function loadFirebaseProjectId(): string {
   return process.env.FIREBASE_PROJECT_ID || '';
 }
 
-const adminEmailsRaw = process.env.ADMIN_EMAILS || 'shahinkhan28r@gmail.com';
+const adminEmailsRaw = process.env.ADMIN_EMAILS || 'zannatunshuraiya@gmail.com';
 
 export const envConfig = {
   port: Number(process.env.PORT || 3000),
@@ -65,10 +65,13 @@ export interface RuntimeAdminSettings {
   maintenanceMode: boolean;
   rateLimitPerMinute: number;
   maxFileSizeMb: number;
+  liveHostingUrl: string;
 }
 
 export const runtimeAdminSettings: RuntimeAdminSettings = {
   maintenanceMode: false,
   rateLimitPerMinute: envConfig.rateLimitPerMin,
   maxFileSizeMb: Math.round(envConfig.maxDownloadBytes / (1024 * 1024)),
+  liveHostingUrl:
+    envConfig.appUrl || 'https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app',
 };

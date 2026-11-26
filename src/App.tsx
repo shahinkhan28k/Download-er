@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext';
@@ -6,11 +6,13 @@ import { SocialAuthProvider } from './auth/SocialAuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FormatBottomSheet } from './components/FormatBottomSheet';
 import { ShareSheetSimulator } from './components/ShareSheetSimulator';
+import { isNativeCapacitorApp, setCustomApiBaseUrl } from './config/apiBase';
 import { useDownloadManager } from './hooks/useDownloadManager';
 import { AppShell } from './layouts/AppShell';
 import { DownloadPage } from './pages/DownloadPage';
 import { MediaPlayerModal } from './player/MediaPlayerModal';
 import { inspectMediaUrl } from './services/apiClient';
+import { getFirestoreRuntimeConfig } from './services/firebase';
 import { SettingsProvider } from './settings/SettingsContext';
 import type { LocalMediaItem, ProviderInspectResult } from './types/media';
 
@@ -64,6 +66,18 @@ const FlashDownRoutes: React.FC = () => {
   const [playingItem, setPlayingItem] = useState<LocalMediaItem | null>(null);
   const [playingQueue, setPlayingQueue] = useState<LocalMediaItem[]>([]);
   const [shareSimOpen, setShareSimOpen] = useState(false);
+
+  useEffect(() => {
+    void getFirestoreRuntimeConfig()
+      .then((cfg) => {
+        if (cfg?.liveHostingUrl && isNativeCapacitorApp()) {
+          setCustomApiBaseUrl(cfg.liveHostingUrl);
+        }
+      })
+      .catch(() => {
+        // Ignore offline/initial boot errors; fallback API base remains active
+      });
+  }, []);
 
   const activeDownloadsCount = tasks.filter(
     (t) => t.status === 'downloading' || t.status === 'queued'

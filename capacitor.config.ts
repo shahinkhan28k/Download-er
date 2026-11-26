@@ -6,8 +6,6 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: '#121212',
   server: {
-    url: 'https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app',
-    cleartext: false,
     androidScheme: 'https',
     hostname: 'localhost',
     allowNavigation: [
@@ -16,6 +14,7 @@ const config: CapacitorConfig = {
       'accounts.google.com',
       '*.firebaseapp.com',
       '*.googleapis.com',
+      '*',
     ],
   },
   android: {

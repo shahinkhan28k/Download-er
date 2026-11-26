@@ -1,7 +1,7 @@
 import express from 'express';
 import http from 'http';
 import path from 'path';
-import { envConfig } from './server/config/env.ts';
+import { envConfig, runtimeAdminSettings } from './server/config/env.ts';
 import { apiErrorHandler } from './server/middleware/errorHandler.ts';
 import { apiRateLimiter } from './server/middleware/rateLimiter.ts';
 import { adminRouter } from './server/routes/adminRoutes.ts';
@@ -25,7 +25,13 @@ async function createServer() {
     const origin = req.headers.origin;
     const allowedOriginPattern =
       /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|(capacitor|ionic|app):\/\/localhost|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app)$/i;
-    if (origin && allowedOriginPattern.test(origin)) {
+    const reqHost = typeof req.headers.host === 'string' ? req.headers.host : '';
+    const isAllowedCustomDomain =
+      Boolean(origin) &&
+      (origin === envConfig.appUrl ||
+        origin === runtimeAdminSettings.liveHostingUrl ||
+        (reqHost ? origin === `https://${reqHost}` : false));
+    if (origin && (allowedOriginPattern.test(origin) || isAllowedCustomDomain)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');

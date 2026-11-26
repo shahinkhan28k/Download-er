@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { Request, Response } from 'express';
-import { envConfig } from '../config/env.ts';
+import { envConfig, runtimeAdminSettings } from '../config/env.ts';
 
 export type SocialProviderId =
   | 'facebook'
@@ -213,14 +213,29 @@ export function resolveSafeAppOrigin(req: Request, requestedOrigin?: string): st
   if (envConfig.appUrl) {
     return envConfig.appUrl;
   }
-  if (requestedOrigin && ALLOWED_REDIRECT_ORIGINS.test(requestedOrigin.trim())) {
-    return requestedOrigin.trim().replace(/\/+$/, '');
+  const cleanRequested = requestedOrigin?.trim().replace(/\/+$/, '');
+  const reqHost = typeof req.headers.host === 'string' ? req.headers.host : '';
+  const sameHostOrigin =
+    reqHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqHost) ? `https://${reqHost}` : '';
+
+  if (
+    cleanRequested &&
+    (ALLOWED_REDIRECT_ORIGINS.test(cleanRequested) ||
+      cleanRequested === runtimeAdminSettings.liveHostingUrl ||
+      (sameHostOrigin && cleanRequested === sameHostOrigin))
+  ) {
+    return cleanRequested;
   }
   const reqOrigin = req.headers.origin;
-  if (typeof reqOrigin === 'string' && ALLOWED_REDIRECT_ORIGINS.test(reqOrigin.trim())) {
+  if (
+    typeof reqOrigin === 'string' &&
+    (ALLOWED_REDIRECT_ORIGINS.test(reqOrigin.trim()) ||
+      reqOrigin.trim().replace(/\/+$/, '') === runtimeAdminSettings.liveHostingUrl ||
+      (sameHostOrigin && reqOrigin.trim().replace(/\/+$/, '') === sameHostOrigin))
+  ) {
     return reqOrigin.trim().replace(/\/+$/, '');
   }
-  return DEFAULT_PUBLIC_APP_URL;
+  return runtimeAdminSettings.liveHostingUrl || DEFAULT_PUBLIC_APP_URL;
 }
 
 export function getProviderCatalog(): SocialProviderMeta[] {

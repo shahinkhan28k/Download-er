@@ -32,6 +32,9 @@ export function updateAdminConfigController(req: AuthenticatedRequest, res: Resp
   if (typeof parsed.data.maxFileSizeMb === 'number') {
     runtimeAdminSettings.maxFileSizeMb = parsed.data.maxFileSizeMb;
   }
+  if (typeof parsed.data.liveHostingUrl === 'string' && parsed.data.liveHostingUrl) {
+    runtimeAdminSettings.liveHostingUrl = parsed.data.liveHostingUrl.replace(/\/+$/, '');
+  }
 
   res.json({
     updatedBy: req.user?.email,

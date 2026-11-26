@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/PlayPage-DNyTiQqB.js","assets/rolldown-runtime-C78Zp_UF.js","assets/vendor-0Mo1qEAF.js","assets/rotate-ccw-CdJjGaBm.js","assets/SettingsPage-Crai05oc.js","assets/ShareTargetPage-CNB9L8kS.js","assets/AdminPage-DTXR50an.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/PlayPage-CX163gnG.js","assets/rolldown-runtime-C78Zp_UF.js","assets/vendor-0Mo1qEAF.js","assets/rotate-ccw-CPRCuDhY.js","assets/SettingsPage-D8rdbRWf.js","assets/ShareTargetPage-iyPYQG0m.js","assets/AdminPage-DnNA0ThJ.js"])))=>i.map(i=>d[i]);
 import { n as __toESM } from "./rolldown-runtime-C78Zp_UF.js";
 import { a as Routes, c as require_jsx_runtime, i as Route, l as require_client, n as NavLink, o as useNavigate, r as Navigate, t as BrowserRouter, u as require_react } from "./vendor-0Mo1qEAF.js";
 import { _ as signInWithPopup, a as onSnapshot, c as writeBatch, d as getFirestore, f as serverTimestamp, g as onAuthStateChanged, h as getAuth, i as getDocs, l as collection, m as deleteUser, n as getDoc, o as setDoc, p as GoogleAuthProvider, r as getDocFromServer, s as updateDoc, t as deleteDoc, u as doc, v as signOut, y as initializeApp } from "./firebase-CuwokILw.js";
@@ -3322,15 +3322,15 @@ var QueryClient = class {
 // firebase-applet-config.json
 var import_client = require_client();
 var firebase_applet_config_default = {
-	projectId: "lucky-rookery-d3bk6",
-	appId: "1:1079687769739:web:dea2f6f5c3bc88f42a2e8e",
-	apiKey: "AIzaSyDVZkCa_zohEQXWgd_dbKBHQwpMxSlFQms",
-	authDomain: "lucky-rookery-d3bk6.firebaseapp.com",
-	firestoreDatabaseId: "ai-studio-1cb87a38-9ca2-493c-94cb-1380aa2cae78",
-	storageBucket: "lucky-rookery-d3bk6.firebasestorage.app",
-	messagingSenderId: "1079687769739",
+	projectId: "isentropic-doodad-vdrm3",
+	appId: "1:498994015788:web:83d9267952e47a1911ab89",
+	apiKey: "AIzaSyC6-yqPUvRa1FB3MANPWxS6860Sq3MKd9Y",
+	authDomain: "isentropic-doodad-vdrm3.firebaseapp.com",
+	firestoreDatabaseId: "ai-studio-flashdown-957cb154-3e09-45ef-9deb-17a6e9b221ec",
+	storageBucket: "isentropic-doodad-vdrm3.firebasestorage.app",
+	messagingSenderId: "498994015788",
 	measurementId: "",
-	oAuthClientId: "1079687769739-996apep6p7e0hjjtb1t0r80s4i9tquc4.apps.googleusercontent.com",
+	oAuthClientId: "498994015788-cu5ufsko805gh3ueqb9s9olcp6kinjqb.apps.googleusercontent.com",
 	recaptchaSiteKey: ""
 };
 // src/services/firebase.ts
@@ -3503,6 +3503,43 @@ async function syncPlaylistToFirestore(uid, playlist) {
 			itemIds: boundedIds,
 			updatedAt: serverTimestamp()
 		});
+	} catch (error) {
+		handleFirestoreError(error, "write", path);
+	}
+}
+async function getFirestoreRuntimeConfig() {
+	const path = "appConfig/runtime";
+	try {
+		const snap = await getDocFromServer(doc(db, "appConfig", "runtime"));
+		if (!snap.exists()) return null;
+		const raw = snap.data();
+		return {
+			maintenanceMode: Boolean(raw.maintenanceMode),
+			rateLimitPerMinute: typeof raw.rateLimitPerMinute === "number" ? raw.rateLimitPerMinute : 60,
+			maxFileSizeMb: typeof raw.maxFileSizeMb === "number" ? raw.maxFileSizeMb : 500,
+			liveHostingUrl: typeof raw.liveHostingUrl === "string" && /^https:\/\/[^\s]+$/i.test(raw.liveHostingUrl) ? raw.liveHostingUrl.replace(/\/+$/, "") : void 0,
+			updatedBy: typeof raw.updatedBy === "string" ? raw.updatedBy : void 0
+		};
+	} catch (error) {
+		if (error instanceof Error && error.message.includes("the client is offline")) return null;
+		handleFirestoreError(error, "get", path);
+	}
+}
+async function saveFirestoreRuntimeConfig(updatedByEmail, config) {
+	const path = "appConfig/runtime";
+	const cleanedUrl = config.liveHostingUrl?.trim().replace(/\/+$/, "");
+	const safeRate = Math.min(1e3, Math.max(5, Math.round(config.rateLimitPerMinute)));
+	const safeMaxMb = Math.min(2048, Math.max(10, Math.round(config.maxFileSizeMb)));
+	const payload = {
+		maintenanceMode: Boolean(config.maintenanceMode),
+		rateLimitPerMinute: safeRate,
+		maxFileSizeMb: safeMaxMb,
+		updatedBy: (updatedByEmail || "admin").slice(0, 128),
+		updatedAt: serverTimestamp()
+	};
+	if (cleanedUrl && /^https:\/\/[^\s]+$/i.test(cleanedUrl)) payload.liveHostingUrl = cleanedUrl.slice(0, 500);
+	try {
+		await setDoc(doc(db, "appConfig", "runtime"), payload);
 	} catch (error) {
 		handleFirestoreError(error, "write", path);
 	}
@@ -3872,7 +3909,7 @@ async function setVaultPinHash(hash) {
 }
 // src/auth/AuthContext.tsx
 var AuthContext = (0, import_react.createContext)(null);
-var ADMIN_EMAILS = ["shahinkhan28r@gmail.com"];
+var ADMIN_EMAILS = ["zannatunshuraiya@gmail.com"];
 var AuthProvider = ({ children }) => {
 	const [user, setUser] = (0, import_react.useState)(null);
 	const [isGuest, setIsGuest] = (0, import_react.useState)(true);
@@ -7551,7 +7588,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 		return baseModule().catch(handlePreloadError);
 	});
 };
-var AdMob = registerPlugin("AdMob", { web: () => __vitePreload(() => import("./web-d9BsfDUJ.js").then((m) => new m.AdMobWeb()), []) });
+var AdMob = registerPlugin("AdMob", { web: () => __vitePreload(() => import("./web-TF5gcCkU.js").then((m) => new m.AdMobWeb()), []) });
 // src/services/admobService.ts
 var ADMOB_TEST_BANNER_ID = "ca-app-pub-3940256099942544/6300978111";
 var initialized = false;
@@ -8744,10 +8781,10 @@ var MediaPlayerModal = ({ item, playlist, onSelectTrack, onClose, onPlayed }) =>
 	});
 };
 // src/App.tsx
-var PlayPage = (0, import_react.lazy)(() => __vitePreload(() => import("./PlayPage-DNyTiQqB.js").then((m) => ({ default: m.PlayPage })), __vite__mapDeps([0,1,2,3])));
-var SettingsPage = (0, import_react.lazy)(() => __vitePreload(() => import("./SettingsPage-Crai05oc.js").then((m) => ({ default: m.SettingsPage })), __vite__mapDeps([4,1,2,3])));
-var ShareTargetPage = (0, import_react.lazy)(() => __vitePreload(() => import("./ShareTargetPage-CNB9L8kS.js").then((m) => ({ default: m.ShareTargetPage })), __vite__mapDeps([5,1,2])));
-var AdminPage = (0, import_react.lazy)(() => __vitePreload(() => import("./AdminPage-DTXR50an.js").then((m) => ({ default: m.AdminPage })), __vite__mapDeps([6,1,2])));
+var PlayPage = (0, import_react.lazy)(() => __vitePreload(() => import("./PlayPage-CX163gnG.js").then((m) => ({ default: m.PlayPage })), __vite__mapDeps([0,1,2,3])));
+var SettingsPage = (0, import_react.lazy)(() => __vitePreload(() => import("./SettingsPage-D8rdbRWf.js").then((m) => ({ default: m.SettingsPage })), __vite__mapDeps([4,1,2,3])));
+var ShareTargetPage = (0, import_react.lazy)(() => __vitePreload(() => import("./ShareTargetPage-iyPYQG0m.js").then((m) => ({ default: m.ShareTargetPage })), __vite__mapDeps([5,1,2])));
+var AdminPage = (0, import_react.lazy)(() => __vitePreload(() => import("./AdminPage-DnNA0ThJ.js").then((m) => ({ default: m.AdminPage })), __vite__mapDeps([6,1,2])));
 var queryClient = new QueryClient({ defaultOptions: { queries: {
 	staleTime: 3e4,
 	retry: 1
@@ -8759,6 +8796,11 @@ var FlashDownRoutes = () => {
 	const [playingItem, setPlayingItem] = (0, import_react.useState)(null);
 	const [playingQueue, setPlayingQueue] = (0, import_react.useState)([]);
 	const [shareSimOpen, setShareSimOpen] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		getFirestoreRuntimeConfig().then((cfg) => {
+			if (cfg?.liveHostingUrl && isNativeCapacitorApp()) setCustomApiBaseUrl(cfg.liveHostingUrl);
+		}).catch(() => {});
+	}, []);
 	const activeDownloadsCount = tasks.filter((t) => t.status === "downloading" || t.status === "queued").length;
 	const handleDownloadAgain = async (url) => {
 		try {
@@ -8874,4 +8916,4 @@ function App() {
 }
 // src/main.tsx
 (0, import_client.createRoot)(document.getElementById("root")).render(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(App, {}));
-export { CircleCheck as A, isNativeCapacitorApp as B, MessageCircle as C, ExternalLink as D, Film as E, getAndroidArtifacts as F, deleteVaultItem as G, setCustomApiBaseUrl as H, inspectMediaUrl as I, setVaultPinHash as J, getVaultItems as K, updateAdminConfig as L, createLucideIcon as M, useSocialAuth as N, Download as O, getAdminOverview as P, DEFAULT_REMOTE_API_BASE as R, Music as S, LoaderCircle as T, useAuth as U, resolveApiUrl as V, addVaultItem as W, Share2 as _, useSettings as a, Play as b, formatDuration as c, hashPin as d, X as f, ShieldAlert as g, ShieldCheck as h, PWAInstallButton as i, Check as j, Copy as k, formatEta as l, Smartphone as m, AdmobConsentStatus as n, PlatformIcon as o, Trash2 as p, getVaultPinHash as q, WebPlugin as r, formatBytes as s, extractUrlFromSharedText as t, formatSpeed as u, Search as v, LogIn as w, Pause as x, RefreshCw as y, getApiBaseUrl as z };
+export { CircleCheck as A, isNativeCapacitorApp as B, MessageCircle as C, ExternalLink as D, Film as E, getAndroidArtifacts as F, deleteVaultItem as G, setCustomApiBaseUrl as H, inspectMediaUrl as I, setVaultPinHash as J, getVaultItems as K, updateAdminConfig as L, createLucideIcon as M, useSocialAuth as N, Download as O, getAdminOverview as P, DEFAULT_REMOTE_API_BASE as R, Music as S, LoaderCircle as T, useAuth as U, resolveApiUrl as V, addVaultItem as W, saveFirestoreRuntimeConfig as X, getFirestoreRuntimeConfig as Y, Share2 as _, useSettings as a, Play as b, formatDuration as c, hashPin as d, X as f, ShieldAlert as g, ShieldCheck as h, PWAInstallButton as i, Check as j, Copy as k, formatEta as l, Smartphone as m, AdmobConsentStatus as n, PlatformIcon as o, Trash2 as p, getVaultPinHash as q, WebPlugin as r, formatBytes as s, extractUrlFromSharedText as t, formatSpeed as u, Search as v, LogIn as w, Pause as x, RefreshCw as y, getApiBaseUrl as z };
