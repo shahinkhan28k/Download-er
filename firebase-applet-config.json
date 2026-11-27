@@ -1,12 +1,12 @@
 {
-  "projectId": "isentropic-doodad-vdrm3",
-  "appId": "1:498994015788:web:83d9267952e47a1911ab89",
-  "apiKey": "AIzaSyC6-yqPUvRa1FB3MANPWxS6860Sq3MKd9Y",
-  "authDomain": "isentropic-doodad-vdrm3.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-flashdown-957cb154-3e09-45ef-9deb-17a6e9b221ec",
-  "storageBucket": "isentropic-doodad-vdrm3.firebasestorage.app",
-  "messagingSenderId": "498994015788",
+  "projectId": "gen-lang-client-0912433870",
+  "appId": "1:530195271533:web:0d806d96efd91d75d85464",
+  "apiKey": "AIzaSyBq91c_fyjjF0vJeEAUz62lyFsGZVJNFYg",
+  "authDomain": "gen-lang-client-0912433870.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-downloader-9c52ae06-3cf2-4082-b768-f14ffb5bb49b",
+  "storageBucket": "gen-lang-client-0912433870.firebasestorage.app",
+  "messagingSenderId": "530195271533",
   "measurementId": "",
-  "oAuthClientId": "498994015788-cu5ufsko805gh3ueqb9s9olcp6kinjqb.apps.googleusercontent.com",
+  "oAuthClientId": "530195271533-4n8pr9l3kjh506525uh74chctohjqios.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

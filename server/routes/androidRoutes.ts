@@ -34,6 +34,27 @@ function getArtifactsDir(): string {
   return path.resolve(process.cwd(), 'android-release');
 }
 
+function resolveArtifactPath(filename: string): string | null {
+  const releaseCandidate = path.join(getArtifactsDir(), filename);
+  if (fs.existsSync(releaseCandidate)) return releaseCandidate;
+
+  const isApk = filename.endsWith('.apk');
+  const gradleDir = path.resolve(
+    process.cwd(),
+    isApk
+      ? 'android/app/build/outputs/apk/release'
+      : 'android/app/build/outputs/bundle/release'
+  );
+  if (!fs.existsSync(gradleDir)) return null;
+
+  const ext = isApk ? '.apk' : '.aab';
+  const match = fs
+    .readdirSync(gradleDir)
+    .filter((f) => f.endsWith(ext))
+    .sort((a, b) => (a.includes('unsigned') ? 1 : -1) - (b.includes('unsigned') ? 1 : -1))[0];
+  return match ? path.join(gradleDir, match) : null;
+}
+
 function getArtifactMeta(fullPath: string): CachedMeta | null {
   if (!fs.existsSync(fullPath)) return null;
   const stat = fs.statSync(fullPath);
@@ -52,10 +73,9 @@ function getArtifactMeta(fullPath: string): CachedMeta | null {
 }
 
 androidRouter.get('/artifacts', (_req, res) => {
-  const dir = getArtifactsDir();
   const artifacts = ARTIFACT_CATALOG.map((entry) => {
-    const fullPath = path.join(dir, entry.filename);
-    const meta = getArtifactMeta(fullPath);
+    const fullPath = resolveArtifactPath(entry.filename);
+    const meta = fullPath ? getArtifactMeta(fullPath) : null;
     return {
       ...entry,
       available: Boolean(meta),
@@ -85,8 +105,8 @@ androidRouter.get('/download/:filename', (req, res) => {
     return;
   }
 
-  const fullPath = path.join(getArtifactsDir(), filename);
-  if (!fs.existsSync(fullPath)) {
+  const fullPath = resolveArtifactPath(filename);
+  if (!fullPath || !fs.existsSync(fullPath)) {
     res.status(404).json({ error: 'Android build artifact has not been generated yet.' });
     return;
   }

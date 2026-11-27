@@ -25,11 +25,12 @@ import {
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { useSocialAuth } from '../auth/SocialAuthContext';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { SocialAccountsCard } from '../components/SocialAccountsCard';
 import {
-  DEFAULT_REMOTE_API_BASE,
   getApiBaseUrl,
+  getCanonicalAppOrigin,
   isNativeCapacitorApp,
   resolveApiUrl,
   setCustomApiBaseUrl,
@@ -96,6 +97,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, isAdmin, signInGoogle, logout, deleteAccount } = useAuth();
+  const { refreshSocialSession } = useSocialAuth();
   const { settings, updateSettings } = useSettings();
 
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
@@ -168,7 +170,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
     if (isNativeCapacitorApp()) {
       const a = document.createElement('a');
-      const activeBase = (getApiBaseUrl() || DEFAULT_REMOTE_API_BASE).replace(/\/+$/, '');
+      const activeBase = (getApiBaseUrl() || getCanonicalAppOrigin()).replace(/\/+$/, '');
       a.href = `${activeBase}${art.downloadUrl}${cacheBust}`;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
@@ -1250,7 +1252,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               </button>
                               <div className="flex items-center justify-between gap-2 text-[11px]">
                                 <a
-                                  href={`${(!isNativeCapacitorApp() && typeof window !== 'undefined' ? window.location.origin : getApiBaseUrl() || DEFAULT_REMOTE_API_BASE).replace(/\/+$/, '')}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ''}`}
+                                  href={`${getCanonicalAppOrigin().replace(/\/+$/, '')}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ''}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-stone-500 dark:text-[#CCCCCC] hover:text-[#FFD21F] underline"
@@ -1260,10 +1262,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const baseOrigin = (!isNativeCapacitorApp() && typeof window !== 'undefined'
-                                      ? window.location.origin
-                                      : getApiBaseUrl() || DEFAULT_REMOTE_API_BASE
-                                    ).replace(/\/+$/, '');
+                                    const baseOrigin = getCanonicalAppOrigin().replace(/\/+$/, '');
                                     const url = `${baseOrigin}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ''}`;
                                     void navigator.clipboard?.writeText(url).then(() => {
                                       setCopiedArtifactUrl(art.filename);
@@ -1278,7 +1277,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             </div>
                           ) : (
                             <p className="text-[11px] text-amber-400">
-                              Build artifact pending compilation.
+                              Capacitor web assets are synced in <span className="font-mono-nums">android/app/src/main/assets/public</span>. Compile the native binary via GitHub Actions (<span className="font-mono-nums">.github/workflows/android-release.yml</span>) or Android Studio / Gradle (<span className="font-mono-nums">npm run android:sync &amp;&amp; npm run android:apk &amp;&amp; npm run android:aab</span>) since this web runtime does not include JDK/Android SDK.
                             </p>
                           )}
                         </div>
@@ -1308,7 +1307,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       <button
                         onClick={() => {
                           setCustomApiBaseUrl(customServerUrl);
-                          setServerSavedMsg('Backend URL saved.');
+                          setServerSavedMsg('Backend URL saved. Reconnecting...');
+                          void refreshSocialSession();
                         }}
                         className="w-full min-h-[38px] rounded-xl border border-[#FFD21F] text-[#FFD21F] font-semibold"
                       >
@@ -1322,7 +1322,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
                   <ul className="list-disc list-inside space-y-1 text-[11px] text-stone-500 dark:text-[#999999]">
                     <li>Share Sheet: `ACTION_SEND` (`text/plain`) intent filter routes shared links straight to `/share-target`.</li>
-                    <li>Play Store Format: Signed `.aab` targets Android 15 (API 35) with R8 minification & adaptive launcher icons.</li>
+                    <li>Play Store Format: Signed `.aab` targets Android 16 (Target SDK 36) with ProGuard rules &amp; adaptive launcher icons.</li>
                     <li>Compliance: HTTPS-only traffic (`usesCleartextTraffic=false`), no DRM bypass, transparent Data Safety disclosure.</li>
                   </ul>
                 </div>

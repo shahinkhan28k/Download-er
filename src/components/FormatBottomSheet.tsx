@@ -39,6 +39,7 @@ export const FormatBottomSheet: React.FC<FormatBottomSheetProps> = ({
   onOpenMiniBrowser,
 }) => {
   const {
+    providers,
     connections,
     connectingProvider,
     error: socialError,
@@ -64,6 +65,10 @@ export const FormatBottomSheet: React.FC<FormatBottomSheetProps> = ({
   }, [result, clearSetupGuide]);
 
   const socialPlatform = result && isSocialOAuthPlatform(result.platform) ? result.platform : null;
+  const socialProviderMeta = socialPlatform
+    ? providers.find((p) => p.id === socialPlatform)
+    : undefined;
+  const isSocialProviderConfigured = Boolean(socialProviderMeta?.configured);
   const isSocialConnected = socialPlatform ? Boolean(connections[socialPlatform]) : false;
 
   useEffect(() => {
@@ -366,13 +371,15 @@ export const FormatBottomSheet: React.FC<FormatBottomSheetProps> = ({
                   <LogIn className="w-4 h-4" />
                   {connectingProvider === socialPlatform
                     ? `Connecting ${result.platformName}...`
-                    : `Login with ${result.platformName}`}
+                    : isSocialProviderConfigured
+                      ? `Login with ${result.platformName}`
+                      : `Configure ${result.platformName} OAuth`}
                 </button>
               )}
               {metadata?.embedUrl && !showEmbedPlayer && (
                 <button
                   onClick={() => setShowEmbedPlayer(true)}
-                  className="flex-1 min-h-[48px] rounded-xl bg-[#FFD21F] text-[#12121F] font-bold text-sm flex items-center justify-center gap-2"
+                  className="flex-1 min-h-[48px] rounded-xl bg-[#FFD21F] text-[#121212] font-bold text-sm flex items-center justify-center gap-2"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   Play Embedded Video

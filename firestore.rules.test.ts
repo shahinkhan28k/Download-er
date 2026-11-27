@@ -28,7 +28,7 @@ describe('Firestore Security Rules Verification (Dirty Dozen Invariants)', () =>
     expect(rulesText).toContain('incoming().createdAt == request.time');
     expect(rulesText).toContain('incoming().updatedAt == request.time');
     expect(rulesText).toContain('existing().userId == request.auth.uid');
-    expect(rulesText).toContain("zannatunshuraiya@gmail.com");
+    expect(rulesText).toContain("skmedia01302109444@gmail.com");
     expect(rulesText).toContain("'liveHostingUrl'");
   });
 });

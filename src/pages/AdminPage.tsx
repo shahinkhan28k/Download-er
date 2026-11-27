@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, Globe, RefreshCw, Save, ShieldCheck } from 'lucide-react';
+import { Activity, Check, Copy, ExternalLink, Globe, RefreshCw, Save, ShieldCheck } from 'lucide-react';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { useAuth } from '../auth/AuthContext';
+import { useSocialAuth } from '../auth/SocialAuthContext';
 import {
-  DEFAULT_REMOTE_API_BASE,
   getApiBaseUrl,
+  getCanonicalAppOrigin,
   isNativeCapacitorApp,
   setCustomApiBaseUrl,
 } from '../config/apiBase';
@@ -13,9 +15,11 @@ import { formatBytes } from '../utils/formatters';
 
 export const AdminPage: React.FC = () => {
   const { user, isAdmin, getIdToken } = useAuth();
+  const { providers: socialProviders, linkedOrigin } = useSocialAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [data, setData] = useState<Awaited<ReturnType<typeof getAdminOverview>> | null>(null);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [rateLimit, setRateLimit] = useState(60);
@@ -24,9 +28,19 @@ export const AdminPage: React.FC = () => {
     if (!isNativeCapacitorApp() && typeof window !== 'undefined' && window.location.protocol === 'https:') {
       return window.location.origin;
     }
-    return getApiBaseUrl() || DEFAULT_REMOTE_API_BASE;
+    return getApiBaseUrl() || getCanonicalAppOrigin();
   });
   const [saving, setSaving] = useState(false);
+
+  const handleCopy = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+    } catch {
+      // Ignore clipboard write restrictions
+    }
+  };
 
   const loadData = async () => {
     if (!user || !isAdmin) {
@@ -120,6 +134,14 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  const activeCallbackOrigin =
+    (liveHostingUrl && liveHostingUrl.trim().replace(/\/+$/, '')) ||
+    linkedOrigin ||
+    getCanonicalAppOrigin();
+  const activeHostname = activeCallbackOrigin
+    ? activeCallbackOrigin.replace(/^https?:\/\//i, '').replace(/\/.*$/, '')
+    : '';
+
   return (
     <div className="px-4 py-6 max-w-4xl mx-auto w-full space-y-6">
       <div className="flex items-center justify-between">
@@ -183,12 +205,12 @@ export const AdminPage: React.FC = () => {
             onSubmit={handleSave}
             className="rounded-2xl bg-white dark:bg-[#191919] border border-stone-200 dark:border-[#292929] p-5 space-y-4 text-xs"
           >
-            <h2 className="text-sm font-bold">Runtime Guardrails & Firebase Domain Sync</h2>
+            <h2 className="text-sm font-bold">Runtime Guardrails &amp; Firebase Domain Sync</h2>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="font-medium inline-flex items-center gap-1.5">
                   <Globe className="w-3.5 h-3.5 text-[#FFD21F]" />
-                  Live Hosting Domain (APK & AAB Target)
+                  Live Hosting Domain (Cloud Run &amp; APK Target)
                 </label>
                 {!isNativeCapacitorApp() && typeof window !== 'undefined' && window.location.protocol === 'https:' && (
                   <button
@@ -204,7 +226,7 @@ export const AdminPage: React.FC = () => {
                 type="url"
                 value={liveHostingUrl}
                 onChange={(e) => setLiveHostingUrl(e.target.value)}
-                placeholder="https://your-live-domain.com"
+                placeholder="https://your-live-domain.run.app"
                 className="w-full rounded-xl bg-stone-100 dark:bg-[#121212] border border-stone-300 dark:border-[#292929] p-2.5 font-mono-nums"
               />
               <p className="text-[11px] text-stone-500 dark:text-[#999999]">
@@ -253,6 +275,91 @@ export const AdminPage: React.FC = () => {
               {saving ? 'Syncing...' : 'Save & Sync Domain to Apps'}
             </button>
           </form>
+
+          {/* OAuth Callback URLs & Firebase Authorized Domains */}
+          <div className="rounded-2xl bg-white dark:bg-[#191919] border border-stone-200 dark:border-[#292929] p-5 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold">
+                OAuth Callback URLs &amp; Firebase Authorized Domains
+              </h2>
+              <span className="font-mono-nums text-[11px] text-stone-500 dark:text-[#999999]">
+                Firebase Project: {firebaseConfig.projectId}
+              </span>
+            </div>
+
+            {activeHostname && (
+              <div className="rounded-xl border border-stone-200 dark:border-[#292929] bg-stone-50 dark:bg-[#141414] p-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold">Firebase Authorized Domain</p>
+                  <p className="font-mono-nums text-[11px] text-stone-500 dark:text-[#999999]">
+                    {activeHostname} (plus {firebaseConfig.authDomain})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy('admin_fb_host', activeHostname)}
+                  className="px-2.5 py-1 rounded-lg bg-[#FFD21F] text-[#121212] text-[11px] font-bold inline-flex items-center gap-1"
+                >
+                  {copiedKey === 'admin_fb_host' ? (
+                    <Check className="w-3 h-3" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  {copiedKey === 'admin_fb_host' ? 'Copied' : 'Copy Domain'}
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {socialProviders.map((sp) => {
+                const cbUrl = activeCallbackOrigin
+                  ? `${activeCallbackOrigin}/api/social-auth/${sp.id}/callback`
+                  : `/api/social-auth/${sp.id}/callback`;
+                return (
+                  <div
+                    key={sp.id}
+                    className="rounded-xl border border-stone-200 dark:border-[#292929] p-3 space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">{sp.name}</span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            sp.configured ? 'text-emerald-400' : 'text-amber-400'
+                          }`}
+                        >
+                          {sp.configured ? 'Configured' : `Env: ${sp.requiredEnvVars.join(', ')}`}
+                        </span>
+                        <a
+                          href={sp.developerPortalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#FFD21F] inline-flex items-center gap-1 hover:underline"
+                        >
+                          Console <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    </div>
+                    {sp.consoleSettingName && (
+                      <p className="text-[11px] text-stone-500 dark:text-[#999999]">
+                        Register in: {sp.consoleSettingName}
+                      </p>
+                    )}
+                    <div className="rounded-lg bg-black/5 dark:bg-[#121212] border border-stone-200 dark:border-[#292929] px-2.5 py-1.5 flex items-center justify-between gap-2">
+                      <span className="font-mono-nums text-[11px] truncate">{cbUrl}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(`admin_cb_${sp.id}`, cbUrl)}
+                        className="px-2 py-0.5 rounded bg-[#FFD21F] text-[#121212] text-[10px] font-bold shrink-0"
+                      >
+                        {copiedKey === `admin_cb_${sp.id}` ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Provider Credential Status */}
           <div className="rounded-2xl bg-white dark:bg-[#191919] border border-stone-200 dark:border-[#292929] p-5 space-y-3 text-xs">

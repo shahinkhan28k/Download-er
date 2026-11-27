@@ -160,25 +160,41 @@ describe('Social OAuth Service & Unified Domain Linking', () => {
     expect(res.requiredEnvVars).toEqual(['FACEBOOK_APP_ID', 'FACEBOOK_APP_SECRET']);
   });
 
-  it('rejects untrusted redirect origins and allows trusted Render/Run/localhost origins', () => {
+  it('rejects untrusted redirect origins and allows Cloud Run, Render, proxy-forwarded, and localhost origins', () => {
     const fakeReq = { headers: {} } as unknown as import('express').Request;
+    const cloudRunOrigin = 'https://flashdown-service-abc123.a.run.app';
     const renderOrigin = 'https://download-er-com.onrender.com';
     const trustedOrigin =
       'https://ais-dev-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app';
+    expect(resolveSafeAppOrigin(fakeReq, cloudRunOrigin)).toBe(cloudRunOrigin);
     expect(resolveSafeAppOrigin(fakeReq, renderOrigin)).toBe(renderOrigin);
     expect(resolveSafeAppOrigin(fakeReq, trustedOrigin)).toBe(trustedOrigin);
     expect(resolveSafeAppOrigin(fakeReq, 'https://evil.example.com')).not.toBe(
       'https://evil.example.com'
     );
+    expect(resolveSafeAppOrigin(fakeReq, 'http://flashdown-service-abc123.a.run.app')).not.toBe(
+      'http://flashdown-service-abc123.a.run.app'
+    );
+
+    const proxiedReq = {
+      headers: {
+        'x-forwarded-proto': 'https',
+        'x-forwarded-host': 'media.customdomain.example',
+      },
+    } as unknown as import('express').Request;
+    expect(resolveSafeAppOrigin(proxiedReq, 'https://media.customdomain.example')).toBe(
+      'https://media.customdomain.example'
+    );
+    expect(resolveSafeAppOrigin(proxiedReq)).toBe('https://media.customdomain.example');
   });
 });
 
-describe('Mini Browser & Render Production Domain Guard', () => {
-  it('identifies ephemeral preview hosts while keeping production Render URLs', () => {
+describe('Mini Browser & Dynamic Cloud Run Domain Guard', () => {
+  it('identifies ephemeral preview hosts while keeping production Cloud Run URLs', () => {
     expect(
       isEphemeralPreviewHost('https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app')
     ).toBe(true);
-    expect(isEphemeralPreviewHost('https://download-er-com.onrender.com')).toBe(false);
+    expect(isEphemeralPreviewHost('https://flashdown-prod-12345.a.run.app')).toBe(false);
   });
 
   it('blocks private/localhost URLs in browser page inspection', async () => {

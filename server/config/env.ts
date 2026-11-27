@@ -23,7 +23,7 @@ function loadFirebaseProjectId(): string {
   return process.env.FIREBASE_PROJECT_ID || '';
 }
 
-const adminEmailsRaw = process.env.ADMIN_EMAILS || 'zannatunshuraiya@gmail.com';
+const adminEmailsRaw = process.env.ADMIN_EMAILS || 'skmedia01302109444@gmail.com';
 
 export const envConfig = {
   port: Number(process.env.PORT || 3000),
@@ -72,6 +72,5 @@ export const runtimeAdminSettings: RuntimeAdminSettings = {
   maintenanceMode: false,
   rateLimitPerMinute: envConfig.rateLimitPerMin,
   maxFileSizeMb: Math.round(envConfig.maxDownloadBytes / (1024 * 1024)),
-  liveHostingUrl:
-    envConfig.appUrl || 'https://download-er-com.onrender.com',
+  liveHostingUrl: envConfig.appUrl,
 };

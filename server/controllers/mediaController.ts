@@ -1,10 +1,11 @@
 import type { Request, Response } from 'express';
 import { Readable } from 'stream';
+import { resolveCanonicalOrigin } from '../config/domain.ts';
 import { envConfig, runtimeAdminSettings } from '../config/env.ts';
 import { providerRegistry } from '../providers/ProviderRegistry.ts';
 import { sanitizeFilename } from '../security/ssrfGuard.ts';
 import { inspectBrowserPage } from '../services/browserInspectorService.ts';
-import { getUserSocialTokensForRequest } from '../services/socialAuthService.ts';
+import { getProviderCatalog, getUserSocialTokensForRequest } from '../services/socialAuthService.ts';
 import { telemetryService } from '../services/telemetryService.ts';
 import {
   browserInspectPageSchema,
@@ -226,10 +227,32 @@ export async function youtubeSearchController(req: Request, res: Response): Prom
   }
 }
 
-export function healthCheckController(_req: Request, res: Response): void {
+export function healthCheckController(req: Request, res: Response): void {
+  const canonicalOrigin = resolveCanonicalOrigin(req);
+  const socialProviders = getProviderCatalog(canonicalOrigin);
   res.json({
     status: runtimeAdminSettings.maintenanceMode ? 'maintenance' : 'ok',
     timestamp: new Date().toISOString(),
+    canonicalOrigin,
+    firebase: {
+      projectId: envConfig.firebaseProjectId,
+      authDomain: envConfig.firebaseProjectId
+        ? `${envConfig.firebaseProjectId}.firebaseapp.com`
+        : '',
+    },
     providers: providerRegistry.getProviderStatuses(),
+    socialOAuth: {
+      configuredCount: socialProviders.filter((p) => p.configured).length,
+      totalCount: socialProviders.length,
+      providers: socialProviders.map((p) => ({
+        id: p.id,
+        name: p.name,
+        configured: p.configured,
+        callbackUrl: p.callbackUrl,
+        requiredEnvVars: p.requiredEnvVars,
+        developerPortalUrl: p.developerPortalUrl,
+        consoleSettingName: p.consoleSettingName,
+      })),
+    },
   });
 }

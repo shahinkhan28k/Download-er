@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { Router } from 'express';
-import { runtimeAdminSettings } from '../config/env.ts';
+import { isTrustedAppOrigin, resolveCanonicalOrigin } from '../config/domain.ts';
 import {
   buildAuthorizationUrl,
   completeOAuthCallback,
@@ -58,25 +58,17 @@ function renderCallbackHtml(payload: Record<string, unknown>, isError = false): 
 function hasValidOriginOrHeader(req: Request): boolean {
   if (req.headers['x-requested-with'] === 'XMLHttpRequest') return true;
   const origin = req.headers.origin;
-  const reqHost = typeof req.headers.host === 'string' ? req.headers.host : '';
-  if (
-    typeof origin === 'string' &&
-    (/^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|(capacitor|ionic|app):\/\/localhost|https:\/\/download-er-com\.onrender\.com|https:\/\/[a-z0-9-]+\.onrender\.com|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app)$/i.test(
-      origin
-    ) ||
-      origin === runtimeAdminSettings.liveHostingUrl ||
-      (reqHost && origin === `https://${reqHost}`))
-  ) {
-    return true;
-  }
-  return false;
+  return typeof origin === 'string' && isTrustedAppOrigin(req, origin);
 }
 
 socialAuthRouter.get('/session', (req, res) => {
   const { session, signedToken } = getOrCreateSocialSession(req, res);
+  const requestedOrigin = typeof req.query.origin === 'string' ? req.query.origin : undefined;
+  const canonicalOrigin = resolveCanonicalOrigin(req, requestedOrigin);
   res.json({
     sessionToken: signedToken,
-    providers: getProviderCatalog(),
+    linkedOrigin: canonicalOrigin,
+    providers: getProviderCatalog(canonicalOrigin),
     connections: getSafeSessionConnections(session),
   });
 });
@@ -140,7 +132,7 @@ async function handleOAuthCallback(req: Request, res: Response): Promise<void> {
 
   try {
     const result = await completeOAuthCallback(provider, code, state);
-    setSocialSessionCookie(res, result.signedSessionToken);
+    setSocialSessionCookie(res, result.signedSessionToken, req);
     res.send(
       renderCallbackHtml(
         {

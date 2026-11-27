@@ -1,14 +1,14 @@
 import crypto from 'crypto';
 import type { Request, Response } from 'express';
-import { envConfig, runtimeAdminSettings } from '../config/env.ts';
+import {
+  buildOAuthCallbackUrl,
+  isLocalhostOrigin,
+  resolveCanonicalOrigin,
+  type SocialProviderId,
+} from '../config/domain.ts';
+import { envConfig } from '../config/env.ts';
 
-export type SocialProviderId =
-  | 'facebook'
-  | 'youtube'
-  | 'twitter'
-  | 'instagram'
-  | 'tiktok'
-  | 'soundcloud';
+export type { SocialProviderId };
 
 export interface SocialAccountConnection {
   provider: SocialProviderId;
@@ -46,13 +46,9 @@ export interface SocialProviderMeta {
   requiredEnvVars: string[];
   developerPortalUrl: string;
   scopesLabel: string;
+  callbackUrl?: string;
+  consoleSettingName: string;
 }
-
-const DEFAULT_PUBLIC_APP_URL =
-  'https://download-er-com.onrender.com';
-
-const ALLOWED_REDIRECT_ORIGINS =
-  /^(https:\/\/download-er-com\.onrender\.com|https:\/\/[a-z0-9-]+\.onrender\.com|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app|https?:\/\/localhost(:\d+)?)$/i;
 
 const SESSION_COOKIE_NAME = 'fd_social_sid';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -158,10 +154,20 @@ export function getOrCreateSocialSession(
   return { session: created, signedToken };
 }
 
-export function setSocialSessionCookie(res: Response, signedToken: string): void {
+export function setSocialSessionCookie(
+  res: Response,
+  signedToken: string,
+  req?: Request
+): void {
+  const origin = req ? resolveCanonicalOrigin(req) : '';
+  const isPlainLocalHttp =
+    origin.startsWith('http://') && isLocalhostOrigin(origin);
+  const attrs = isPlainLocalHttp
+    ? 'Path=/; HttpOnly; SameSite=Lax; Max-Age=86400'
+    : 'Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=86400';
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(signedToken)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=86400`
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(signedToken)}; ${attrs}`
   );
 }
 
@@ -210,35 +216,13 @@ export function getSafeSessionConnections(
 }
 
 export function resolveSafeAppOrigin(req: Request, requestedOrigin?: string): string {
-  const cleanRequested = requestedOrigin?.trim().replace(/\/+$/, '');
-  const reqHost = typeof req.headers.host === 'string' ? req.headers.host : '';
-  const sameHostOrigin =
-    reqHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqHost) ? `https://${reqHost}` : '';
-
-  if (
-    cleanRequested &&
-    (ALLOWED_REDIRECT_ORIGINS.test(cleanRequested) ||
-      cleanRequested === runtimeAdminSettings.liveHostingUrl ||
-      (envConfig.appUrl && cleanRequested === envConfig.appUrl) ||
-      (sameHostOrigin && cleanRequested === sameHostOrigin))
-  ) {
-    return cleanRequested;
-  }
-  const reqOrigin = req.headers.origin;
-  if (
-    typeof reqOrigin === 'string' &&
-    (ALLOWED_REDIRECT_ORIGINS.test(reqOrigin.trim()) ||
-      reqOrigin.trim().replace(/\/+$/, '') === runtimeAdminSettings.liveHostingUrl ||
-      (envConfig.appUrl && reqOrigin.trim().replace(/\/+$/, '') === envConfig.appUrl) ||
-      (sameHostOrigin && reqOrigin.trim().replace(/\/+$/, '') === sameHostOrigin))
-  ) {
-    return reqOrigin.trim().replace(/\/+$/, '');
-  }
-  return runtimeAdminSettings.liveHostingUrl || envConfig.appUrl || DEFAULT_PUBLIC_APP_URL;
+  return resolveCanonicalOrigin(req, requestedOrigin);
 }
 
-export function getProviderCatalog(): SocialProviderMeta[] {
+export function getProviderCatalog(origin?: string): SocialProviderMeta[] {
   const o = envConfig.socialOAuth;
+  const cb = (id: SocialProviderId) =>
+    origin ? buildOAuthCallbackUrl(id, origin) : undefined;
   return [
     {
       id: 'facebook',
@@ -247,6 +231,8 @@ export function getProviderCatalog(): SocialProviderMeta[] {
       requiredEnvVars: ['FACEBOOK_APP_ID', 'FACEBOOK_APP_SECRET'],
       developerPortalUrl: 'https://developers.facebook.com/apps/',
       scopesLabel: 'public_profile, user_videos',
+      callbackUrl: cb('facebook'),
+      consoleSettingName: 'Facebook Login → Settings → Valid OAuth Redirect URIs',
     },
     {
       id: 'youtube',
@@ -255,6 +241,8 @@ export function getProviderCatalog(): SocialProviderMeta[] {
       requiredEnvVars: ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET'],
       developerPortalUrl: 'https://console.cloud.google.com/apis/credentials',
       scopesLabel: 'youtube.readonly, userinfo.profile',
+      callbackUrl: cb('youtube'),
+      consoleSettingName: 'Google Cloud Credentials → OAuth 2.0 Client → Authorized redirect URIs',
     },
     {
       id: 'twitter',
@@ -263,6 +251,8 @@ export function getProviderCatalog(): SocialProviderMeta[] {
       requiredEnvVars: ['TWITTER_CLIENT_ID', 'TWITTER_CLIENT_SECRET'],
       developerPortalUrl: 'https://developer.x.com/en/portal/dashboard',
       scopesLabel: 'tweet.read, users.read',
+      callbackUrl: cb('twitter'),
+      consoleSettingName: 'X Developer Portal → User authentication settings → Callback URI / Redirect URL',
     },
     {
       id: 'instagram',
@@ -271,6 +261,8 @@ export function getProviderCatalog(): SocialProviderMeta[] {
       requiredEnvVars: ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'],
       developerPortalUrl: 'https://developers.facebook.com/apps/',
       scopesLabel: 'instagram_business_basic',
+      callbackUrl: cb('instagram'),
+      consoleSettingName: 'Meta App → Instagram API with Instagram Login → OAuth Redirect URIs',
     },
     {
       id: 'tiktok',
@@ -279,6 +271,8 @@ export function getProviderCatalog(): SocialProviderMeta[] {
       requiredEnvVars: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'],
       developerPortalUrl: 'https://developers.tiktok.com/apps/',
       scopesLabel: 'user.info.basic, video.list',
+      callbackUrl: cb('tiktok'),
+      consoleSettingName: 'TikTok Developer Portal → Login Kit → Redirect URI',
     },
     {
       id: 'soundcloud',
@@ -287,6 +281,8 @@ export function getProviderCatalog(): SocialProviderMeta[] {
       requiredEnvVars: ['SOUNDCLOUD_CLIENT_ID', 'SOUNDCLOUD_CLIENT_SECRET'],
       developerPortalUrl: 'https://soundcloud.com/you/apps',
       scopesLabel: 'non-expiring',
+      callbackUrl: cb('soundcloud'),
+      consoleSettingName: 'SoundCloud Apps → Redirect URI for Authentication',
     },
   ];
 }

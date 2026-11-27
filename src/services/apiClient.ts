@@ -1,6 +1,7 @@
 import {
   DEFAULT_REMOTE_API_BASE,
   getApiBaseUrl,
+  getCanonicalAppOrigin,
   isNativeCapacitorApp,
   resolveApiUrl,
 } from '../config/apiBase';
@@ -29,10 +30,13 @@ export interface SocialProviderMeta {
   requiredEnvVars: string[];
   developerPortalUrl: string;
   scopesLabel: string;
+  callbackUrl?: string;
+  consoleSettingName?: string;
 }
 
 export interface SocialAuthSessionResponse {
   sessionToken: string;
+  linkedOrigin?: string;
   providers: SocialProviderMeta[];
   connections: Partial<Record<SocialProviderId, SocialAccountConnection>>;
 }
@@ -44,6 +48,30 @@ export interface SocialAuthUrlResponse {
   requiredEnvVars: string[];
   developerPortalUrl: string;
   sessionToken: string;
+}
+
+export interface ApiHealthResponse {
+  status: string;
+  timestamp: string;
+  canonicalOrigin?: string;
+  firebase?: {
+    projectId: string;
+    authDomain: string;
+  };
+  providers: Array<{ id: string; name: string; configured: boolean }>;
+  socialOAuth?: {
+    configuredCount: number;
+    totalCount: number;
+    providers: Array<{
+      id: SocialProviderId;
+      name: string;
+      configured: boolean;
+      callbackUrl?: string;
+      requiredEnvVars: string[];
+      developerPortalUrl: string;
+      consoleSettingName?: string;
+    }>;
+  };
 }
 
 let socialSessionTokenGetter: () => string | null = () => null;
@@ -58,11 +86,7 @@ function getSocialSessionHeaders(): Record<string, string> {
 }
 
 export function getLinkedWebsiteOrigin(): string {
-  if (typeof window === 'undefined') return '';
-  if (isNativeCapacitorApp()) {
-    return getApiBaseUrl();
-  }
-  return window.location.origin;
+  return getCanonicalAppOrigin();
 }
 
 export function isSocialOAuthPlatform(platform: PlatformId): platform is SocialProviderId {
@@ -100,9 +124,9 @@ export interface BrowserPageInspectResult {
   links: BrowserPageLink[];
 }
 
-const RETRY_DELAYS_MS = [1500, 3000, 5000, 7000];
+const RETRY_DELAYS_MS = [1200, 2500, 4000];
 
-function buildAttemptSignal(callerSignal?: AbortSignal | null, timeoutMs = 25000): {
+function buildAttemptSignal(callerSignal?: AbortSignal | null, timeoutMs = 20000): {
   signal: AbortSignal;
   cleanup: () => void;
 } {
@@ -132,13 +156,22 @@ function buildAttemptSignal(callerSignal?: AbortSignal | null, timeoutMs = 25000
 async function fetchWithRetry<T>(
   url: string,
   options: RequestInit = {},
-  retries = 3,
+  retries = 2,
   onRetryStatus?: (message: string) => void
 ): Promise<T> {
   const primaryBase = getApiBaseUrl();
-  const fallbackBase = DEFAULT_REMOTE_API_BASE.replace(/\/+$/, '');
+  const fallbackBase = DEFAULT_REMOTE_API_BASE.trim().replace(/\/+$/, '');
   const canUseFallbackBase =
-    isNativeCapacitorApp() && Boolean(primaryBase) && primaryBase !== fallbackBase;
+    isNativeCapacitorApp() &&
+    Boolean(fallbackBase) &&
+    Boolean(primaryBase) &&
+    primaryBase !== fallbackBase;
+
+  if (isNativeCapacitorApp() && !primaryBase && !fallbackBase) {
+    throw new Error(
+      'No production backend URL is configured for Android App Mode. Set your live Cloud Run HTTPS URL in Settings or Admin Console.'
+    );
+  }
 
   let lastError: Error | null = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -147,7 +180,7 @@ async function fetchWithRetry<T>(
       ? resolveApiUrl(url, fallbackBase)
       : resolveApiUrl(url);
 
-    const { signal: attemptSignal, cleanup } = buildAttemptSignal(options.signal, 25000);
+    const { signal: attemptSignal, cleanup } = buildAttemptSignal(options.signal, 20000);
     try {
       const resp = await fetch(resolvedUrl, { ...options, signal: attemptSignal });
       const data = await resp.json().catch(() => ({}));
@@ -171,14 +204,14 @@ async function fetchWithRetry<T>(
         );
       lastError = isTimeoutOrNetwork
         ? new Error(
-            'Unable to connect to the FlashDown inspection server. If using the live server, wait a few seconds for it to wake up and tap Retry, or verify the API endpoint in Settings.'
+            'Unable to connect to the FlashDown inspection server. Please check your internet connection or verify the API endpoint in Settings.'
           )
         : err instanceof Error
           ? err
           : new Error(rawMessage);
       if (attempt < retries && isTimeoutOrNetwork) {
         onRetryStatus?.(
-          `Waking up FlashDown server and retrying (${attempt + 2}/${retries + 1})...`
+          `Connecting to FlashDown server (${attempt + 2}/${retries + 1})...`
         );
         const delayMs = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
         await new Promise((r) => setTimeout(r, delayMs));
@@ -250,12 +283,8 @@ export async function searchYouTubeOfficial(
   return fetchWithRetry(`/api/youtube/search?${params.toString()}`, { signal }, 2);
 }
 
-export async function getApiHealth(): Promise<{
-  status: string;
-  timestamp: string;
-  providers: Array<{ id: string; name: string; configured: boolean }>;
-}> {
-  return fetchWithRetry('/api/health', {}, 2);
+export async function getApiHealth(): Promise<ApiHealthResponse> {
+  return fetchWithRetry<ApiHealthResponse>('/api/health', { cache: 'no-store' }, 2);
 }
 
 export async function getAdminOverview(idToken: string) {
@@ -345,11 +374,19 @@ export async function getAndroidArtifacts(): Promise<AndroidArtifactsResponse> {
   );
 }
 
-export async function getSocialAuthSession(): Promise<SocialAuthSessionResponse> {
+export async function getSocialAuthSession(
+  appOrigin?: string
+): Promise<SocialAuthSessionResponse> {
+  const params = new URLSearchParams();
+  if (appOrigin) {
+    params.set('origin', appOrigin);
+  }
+  const qs = params.toString();
   return fetchWithRetry<SocialAuthSessionResponse>(
-    '/api/social-auth/session',
+    `/api/social-auth/session${qs ? `?${qs}` : ''}`,
     {
       credentials: 'include',
+      cache: 'no-store',
       headers: {
         ...getSocialSessionHeaders(),
       },

@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { getApiBaseUrl } from '../config/apiBase';
+import firebaseConfig from '../../firebase-applet-config.json';
+import { getApiBaseUrl, getCanonicalAppOrigin } from '../config/apiBase';
 import {
   disconnectSocialAccount,
+  getApiHealth,
   getLinkedWebsiteOrigin,
   getSocialAuthSession,
   getSocialAuthUrl,
@@ -13,10 +15,14 @@ import {
 
 export interface SocialOAuthSetupGuide {
   provider: SocialProviderId;
+  providerName: string;
   callbackUrl: string;
   requiredEnvVars: string[];
   developerPortalUrl: string;
+  consoleSettingName: string;
 }
+
+export type BackendHealthStatus = 'checking' | 'online' | 'offline';
 
 interface SocialAuthContextValue {
   providers: SocialProviderMeta[];
@@ -24,9 +30,13 @@ interface SocialAuthContextValue {
   loading: boolean;
   connectingProvider: SocialProviderId | null;
   error: string | null;
+  backendStatus: BackendHealthStatus;
+  backendError: string | null;
   setupGuide: SocialOAuthSetupGuide | null;
   linkedOrigin: string;
+  firebaseAuthDomain: string;
   connectSocial: (provider: SocialProviderId) => Promise<void>;
+  openSetupGuide: (provider: SocialProviderId) => void;
   disconnectSocial: (provider: SocialProviderId) => Promise<void>;
   refreshSocialSession: () => Promise<void>;
   clearError: () => void;
@@ -41,6 +51,7 @@ const DEFAULT_PROVIDERS: SocialProviderMeta[] = [
     requiredEnvVars: ['FACEBOOK_APP_ID', 'FACEBOOK_APP_SECRET'],
     developerPortalUrl: 'https://developers.facebook.com/apps/',
     scopesLabel: 'public_profile, user_videos',
+    consoleSettingName: 'Facebook Login → Settings → Valid OAuth Redirect URIs',
   },
   {
     id: 'youtube',
@@ -49,6 +60,7 @@ const DEFAULT_PROVIDERS: SocialProviderMeta[] = [
     requiredEnvVars: ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET'],
     developerPortalUrl: 'https://console.cloud.google.com/apis/credentials',
     scopesLabel: 'youtube.readonly, userinfo.profile',
+    consoleSettingName: 'Google Cloud Credentials → OAuth 2.0 Client → Authorized redirect URIs',
   },
   {
     id: 'twitter',
@@ -57,6 +69,7 @@ const DEFAULT_PROVIDERS: SocialProviderMeta[] = [
     requiredEnvVars: ['TWITTER_CLIENT_ID', 'TWITTER_CLIENT_SECRET'],
     developerPortalUrl: 'https://developer.x.com/en/portal/dashboard',
     scopesLabel: 'tweet.read, users.read',
+    consoleSettingName: 'X Developer Portal → User authentication settings → Callback URI / Redirect URL',
   },
   {
     id: 'instagram',
@@ -65,6 +78,7 @@ const DEFAULT_PROVIDERS: SocialProviderMeta[] = [
     requiredEnvVars: ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'],
     developerPortalUrl: 'https://developers.facebook.com/apps/',
     scopesLabel: 'instagram_business_basic',
+    consoleSettingName: 'Meta App → Instagram API with Instagram Login → OAuth Redirect URIs',
   },
   {
     id: 'tiktok',
@@ -73,6 +87,7 @@ const DEFAULT_PROVIDERS: SocialProviderMeta[] = [
     requiredEnvVars: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'],
     developerPortalUrl: 'https://developers.tiktok.com/apps/',
     scopesLabel: 'user.info.basic, video.list',
+    consoleSettingName: 'TikTok Developer Portal → Login Kit → Redirect URI',
   },
   {
     id: 'soundcloud',
@@ -81,10 +96,11 @@ const DEFAULT_PROVIDERS: SocialProviderMeta[] = [
     requiredEnvVars: ['SOUNDCLOUD_CLIENT_ID', 'SOUNDCLOUD_CLIENT_SECRET'],
     developerPortalUrl: 'https://soundcloud.com/you/apps',
     scopesLabel: 'non-expiring',
+    consoleSettingName: 'SoundCloud Apps → Redirect URI for Authentication',
   },
 ];
 
-function isTrustedOAuthMessageOrigin(origin: string): boolean {
+function isTrustedOAuthMessageOrigin(origin: string, knownCanonicalOrigin?: string): boolean {
   if (!origin) return false;
   if (typeof window !== 'undefined' && origin === window.location.origin) {
     return true;
@@ -93,9 +109,19 @@ function isTrustedOAuthMessageOrigin(origin: string): boolean {
   if (configuredApiBase && origin === configuredApiBase) {
     return true;
   }
-  return /^(https:\/\/download-er-com\.onrender\.com|https:\/\/[a-z0-9-]+\.onrender\.com|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app|https?:\/\/localhost(:\d+)?)$/i.test(
+  if (knownCanonicalOrigin && origin === knownCanonicalOrigin) {
+    return true;
+  }
+  return /^(https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app|https:\/\/[a-z0-9-]+\.(web\.app|firebaseapp\.com)|https:\/\/[a-z0-9-]+\.onrender\.com|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/i.test(
     origin
   );
+}
+
+function buildDynamicCallbackUrl(provider: SocialProviderId, origin: string): string {
+  const cleanOrigin = origin.trim().replace(/\/+$/, '');
+  return cleanOrigin
+    ? `${cleanOrigin}/api/social-auth/${provider}/callback`
+    : `/api/social-auth/${provider}/callback`;
 }
 
 const SocialAuthContext = createContext<SocialAuthContextValue | null>(null);
@@ -112,23 +138,60 @@ export const SocialAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [loading, setLoading] = useState(true);
   const [connectingProvider, setConnectingProvider] = useState<SocialProviderId | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [backendStatus, setBackendStatus] = useState<BackendHealthStatus>('checking');
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [linkedOrigin, setLinkedOrigin] = useState<string>(() => getLinkedWebsiteOrigin());
+  const [firebaseAuthDomain, setFirebaseAuthDomain] = useState<string>(
+    firebaseConfig.authDomain || ''
+  );
   const [setupGuide, setSetupGuide] = useState<SocialOAuthSetupGuide | null>(null);
-
-  const linkedOrigin = getLinkedWebsiteOrigin();
 
   const refreshSocialSession = useCallback(async () => {
     setSocialSessionTokenGetter(() => sessionTokenRef.current);
+    setBackendStatus('checking');
+    const clientOrigin = getCanonicalAppOrigin();
+
     try {
-      const data = await getSocialAuthSession();
-      if (data.sessionToken) {
-        sessionTokenRef.current = data.sessionToken;
+      const [health, session] = await Promise.all([
+        getApiHealth(),
+        getSocialAuthSession(clientOrigin),
+      ]);
+
+      if (session.sessionToken) {
+        sessionTokenRef.current = session.sessionToken;
       }
-      if (Array.isArray(data.providers) && data.providers.length > 0) {
-        setProviders(data.providers);
+
+      const resolvedOrigin =
+        session.linkedOrigin || health.canonicalOrigin || clientOrigin || '';
+      if (resolvedOrigin) {
+        setLinkedOrigin(resolvedOrigin);
       }
-      setConnections(data.connections || {});
-    } catch {
-      // Keep default provider catalog offline; surface error only on active connect
+      if (health.firebase?.authDomain) {
+        setFirebaseAuthDomain(health.firebase.authDomain);
+      }
+
+      if (Array.isArray(session.providers) && session.providers.length > 0) {
+        setProviders(
+          session.providers.map((p) => ({
+            ...p,
+            callbackUrl: p.callbackUrl || buildDynamicCallbackUrl(p.id, resolvedOrigin),
+          }))
+        );
+      }
+      setConnections(session.connections || {});
+      setBackendStatus('online');
+      setBackendError(null);
+      setError(null);
+    } catch (err) {
+      setBackendStatus('offline');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to connect to the FlashDown inspection server.';
+      setBackendError(msg);
+      if (clientOrigin) {
+        setLinkedOrigin(clientOrigin);
+      }
     } finally {
       setLoading(false);
     }
@@ -147,7 +210,7 @@ export const SocialAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     const handleMessage = (event: MessageEvent) => {
-      if (!isTrustedOAuthMessageOrigin(event.origin)) return;
+      if (!isTrustedOAuthMessageOrigin(event.origin, linkedOrigin)) return;
       const payload = event.data as
         | {
             type?: string;
@@ -190,16 +253,42 @@ export const SocialAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       window.removeEventListener('message', handleMessage);
       clearPopupTimer();
     };
-  }, [refreshSocialSession]);
+  }, [linkedOrigin, refreshSocialSession]);
+
+  const openSetupGuide = useCallback(
+    (provider: SocialProviderId) => {
+      const meta =
+        providers.find((p) => p.id === provider) ||
+        DEFAULT_PROVIDERS.find((p) => p.id === provider)!;
+      const activeOrigin = linkedOrigin || getCanonicalAppOrigin();
+      setSetupGuide({
+        provider,
+        providerName: meta.name,
+        callbackUrl: meta.callbackUrl || buildDynamicCallbackUrl(provider, activeOrigin),
+        requiredEnvVars: meta.requiredEnvVars,
+        developerPortalUrl: meta.developerPortalUrl,
+        consoleSettingName:
+          meta.consoleSettingName || 'OAuth Redirect URI / Callback URL',
+      });
+    },
+    [linkedOrigin, providers]
+  );
 
   const connectSocial = useCallback(
     async (provider: SocialProviderId) => {
       setError(null);
       setSetupGuide(null);
+
+      const meta = providers.find((p) => p.id === provider);
+      if (meta && !meta.configured) {
+        openSetupGuide(provider);
+        return;
+      }
+
       setConnectingProvider(provider);
 
       try {
-        const originToUse = getLinkedWebsiteOrigin();
+        const originToUse = linkedOrigin || getCanonicalAppOrigin();
         const res = await getSocialAuthUrl(provider, originToUse);
         if (res.sessionToken) {
           sessionTokenRef.current = res.sessionToken;
@@ -207,12 +296,7 @@ export const SocialAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         if (!res.configured || !res.authUrl) {
           setConnectingProvider(null);
-          setSetupGuide({
-            provider,
-            callbackUrl: res.callbackUrl,
-            requiredEnvVars: res.requiredEnvVars,
-            developerPortalUrl: res.developerPortalUrl,
-          });
+          openSetupGuide(provider);
           return;
         }
 
@@ -246,7 +330,7 @@ export const SocialAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setError(err instanceof Error ? err.message : 'Unable to start social login.');
       }
     },
-    [refreshSocialSession]
+    [linkedOrigin, openSetupGuide, providers, refreshSocialSession]
   );
 
   const disconnectSocial = useCallback(async (provider: SocialProviderId) => {
@@ -262,6 +346,9 @@ export const SocialAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
+  const clearError = useCallback(() => setError(null), []);
+  const clearSetupGuide = useCallback(() => setSetupGuide(null), []);
+
   return (
     <SocialAuthContext.Provider
       value={{
@@ -270,13 +357,17 @@ export const SocialAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         loading,
         connectingProvider,
         error,
+        backendStatus,
+        backendError,
         setupGuide,
         linkedOrigin,
+        firebaseAuthDomain,
         connectSocial,
+        openSetupGuide,
         disconnectSocial,
         refreshSocialSession,
-        clearError: () => setError(null),
-        clearSetupGuide: () => setSetupGuide(null),
+        clearError,
+        clearSetupGuide,
       }}
     >
       {children}
