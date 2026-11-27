@@ -9,6 +9,8 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     hostname: 'localhost',
     allowNavigation: [
+      'download-er-com.onrender.com',
+      '*.onrender.com',
       'ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app',
       'ais-dev-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app',
       'accounts.google.com',

@@ -376,7 +376,7 @@ export class FacebookProvider implements IMediaProvider {
       const candidateUrls: Array<{ url: string; id: string; quality: string; label: string }> = [];
 
       const hdMatch = html.match(
-        /"(?:browser_native_hd_url|playable_url_quality_hd)"\s*:\s*"(https?:[^"]+)"/
+        /"(?:browser_native_hd_url|playable_url_quality_hd|hd_src|hd_src_no_ratelimit)"\s*:\s*"(https?:[^"]+)"/
       );
       if (hdMatch?.[1]) {
         candidateUrls.push({
@@ -388,7 +388,7 @@ export class FacebookProvider implements IMediaProvider {
       }
 
       const sdMatch = html.match(
-        /"(?:browser_native_sd_url|playable_url)"\s*:\s*"(https?:[^"]+)"/
+        /"(?:browser_native_sd_url|playable_url|sd_src|sd_src_no_ratelimit)"\s*:\s*"(https?:[^"]+)"/
       );
       if (sdMatch?.[1]) {
         candidateUrls.push({
@@ -418,6 +418,34 @@ export class FacebookProvider implements IMediaProvider {
       }
     }
 
+    // 4. Public Facebook oEmbed fallback when HTML metadata was masked
+    if ((title === 'Facebook Reel' || title === 'Facebook Video') && lastCanonicalUrl) {
+      try {
+        const oembedResp = await fetch(
+          `https://www.facebook.com/plugins/video/oembed.json/?url=${encodeURIComponent(lastCanonicalUrl)}`,
+          {
+            headers: { 'User-Agent': DESKTOP_UA },
+            signal: AbortSignal.timeout(4000),
+          }
+        );
+        if (oembedResp.ok) {
+          const oData = (await oembedResp.json()) as {
+            title?: string;
+            author_name?: string;
+          };
+          if (oData.title) title = oData.title.slice(0, 180);
+          if (oData.author_name) author = oData.author_name;
+        }
+      } catch {
+        // Ignore oEmbed failure
+      }
+    }
+
+    const embedUrl =
+      videoId || /\/(?:reels?|videos?|watch)\b/i.test(lastCanonicalUrl)
+        ? `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(lastCanonicalUrl)}&show_text=false`
+        : undefined;
+
     const metadata: MediaMetadata = {
       title,
       author,
@@ -425,6 +453,7 @@ export class FacebookProvider implements IMediaProvider {
       durationSec,
       sourceUrl: rawUrl.trim(),
       officialWatchUrl: lastCanonicalUrl,
+      embedUrl,
       platform: 'facebook',
       platformName: 'Facebook',
     };

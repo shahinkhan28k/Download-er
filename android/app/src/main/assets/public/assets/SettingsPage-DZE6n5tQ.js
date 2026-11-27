@@ -1,7 +1,7 @@
 import { n as __toESM } from "./rolldown-runtime-C78Zp_UF.js";
 import { c as require_jsx_runtime, o as useNavigate, s as useSearchParams, u as require_react } from "./vendor-0Mo1qEAF.js";
-import { B as isNativeCapacitorApp, C as MessageCircle, D as ExternalLink, F as getAndroidArtifacts, G as deleteVaultItem, H as setCustomApiBaseUrl, J as setVaultPinHash, K as getVaultItems, M as createLucideIcon, N as useSocialAuth, O as Download, R as DEFAULT_REMOTE_API_BASE, U as useAuth, V as resolveApiUrl, W as addVaultItem, _ as Share2, a as useSettings, d as hashPin, f as X, h as ShieldCheck, i as PWAInstallButton, j as Check, k as Copy, m as Smartphone, o as PlatformIcon, p as Trash2, q as getVaultPinHash, s as formatBytes, w as LogIn, z as getApiBaseUrl } from "./index-BAXAJb8p.js";
-import { t as RotateCcw } from "./rotate-ccw-CPRCuDhY.js";
+import { A as ExternalLink, E as LogIn, G as resolveApiUrl, I as createLucideIcon, J as addVaultItem, K as setCustomApiBaseUrl, L as useSocialAuth, M as Copy, P as Check, Q as setVaultPinHash, T as MessageCircle, U as getApiBaseUrl, W as isNativeCapacitorApp, X as getVaultItems, Y as deleteVaultItem, Z as getVaultPinHash, _ as ShieldCheck, c as PlatformIcon, g as Smartphone, h as Trash2, j as Download, l as formatBytes, m as X, o as PWAInstallButton, p as hashPin, q as useAuth, s as useSettings, y as Share2, z as getAndroidArtifacts } from "./index-BAh3RKvc.js";
+import { t as RotateCcw } from "./rotate-ccw-BCc8NF_e.js";
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -476,7 +476,7 @@ var SettingsPage = ({ library, trash, onRestoreTrash, onDeleteTrashForever, onEm
 		const fetchUrl = resolveApiUrl(`${art.downloadUrl}${cacheBust}`);
 		if (isNativeCapacitorApp()) {
 			const a = document.createElement("a");
-			a.href = `${DEFAULT_REMOTE_API_BASE.replace(/\/+$/, "")}${art.downloadUrl}${cacheBust}`;
+			a.href = `${(getApiBaseUrl() || "https://download-er-com.onrender.com").replace(/\/+$/, "")}${art.downloadUrl}${cacheBust}`;
 			a.target = "_blank";
 			a.rel = "noopener noreferrer";
 			document.body.appendChild(a);
@@ -1532,7 +1532,7 @@ var SettingsPage = ({ library, trash, onRestoreTrash, onDeleteTrashForever, onEm
 													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 														className: "flex items-center justify-between gap-2 text-[11px]",
 														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-															href: `${(!isNativeCapacitorApp() && typeof window !== "undefined" ? window.location.origin : getApiBaseUrl() || "https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app").replace(/\/+$/, "")}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ""}`,
+															href: `${(!isNativeCapacitorApp() && typeof window !== "undefined" ? window.location.origin : getApiBaseUrl() || "https://download-er-com.onrender.com").replace(/\/+$/, "")}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ""}`,
 															target: "_blank",
 															rel: "noopener noreferrer",
 															className: "text-stone-500 dark:text-[#CCCCCC] hover:text-[#FFD21F] underline",
@@ -1540,7 +1540,7 @@ var SettingsPage = ({ library, trash, onRestoreTrash, onDeleteTrashForever, onEm
 														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 															type: "button",
 															onClick: () => {
-																const url = `${(!isNativeCapacitorApp() && typeof window !== "undefined" ? window.location.origin : getApiBaseUrl() || "https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app").replace(/\/+$/, "")}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ""}`;
+																const url = `${(!isNativeCapacitorApp() && typeof window !== "undefined" ? window.location.origin : getApiBaseUrl() || "https://download-er-com.onrender.com").replace(/\/+$/, "")}${art.downloadUrl}${art.updatedAt ? `?v=${art.updatedAt}` : ""}`;
 																navigator.clipboard?.writeText(url).then(() => {
 																	setCopiedArtifactUrl(art.filename);
 																	window.setTimeout(() => setCopiedArtifactUrl(null), 1800);

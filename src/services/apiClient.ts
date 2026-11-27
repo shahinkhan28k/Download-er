@@ -1,4 +1,9 @@
-import { getApiBaseUrl, isNativeCapacitorApp, resolveApiUrl } from '../config/apiBase';
+import {
+  DEFAULT_REMOTE_API_BASE,
+  getApiBaseUrl,
+  isNativeCapacitorApp,
+  resolveApiUrl,
+} from '../config/apiBase';
 import type { PlatformId, ProviderInspectResult, YouTubeSearchItem } from '../types/media';
 
 export type SocialProviderId =
@@ -71,41 +76,119 @@ export function isSocialOAuthPlatform(platform: PlatformId): platform is SocialP
   );
 }
 
+export interface BrowserDetectedStream {
+  url: string;
+  label: string;
+  kind: 'video' | 'audio';
+  mimeType: string;
+}
+
+export interface BrowserPageLink {
+  title: string;
+  url: string;
+}
+
+export interface BrowserPageInspectResult {
+  finalUrl: string;
+  hostname: string;
+  title: string;
+  description?: string;
+  thumbnailUrl?: string;
+  embedUrl?: string;
+  isDirectMedia: boolean;
+  detectedStreams: BrowserDetectedStream[];
+  links: BrowserPageLink[];
+}
+
+const RETRY_DELAYS_MS = [1500, 3000, 5000, 7000];
+
+function buildAttemptSignal(callerSignal?: AbortSignal | null, timeoutMs = 25000): {
+  signal: AbortSignal;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(new Error('Request timed out.')), timeoutMs);
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      globalThis.clearTimeout(timer);
+      if (callerSignal) {
+        callerSignal.removeEventListener('abort', onCallerAbort);
+      }
+    },
+  };
+}
+
 async function fetchWithRetry<T>(
   url: string,
   options: RequestInit = {},
-  retries = 2
+  retries = 3,
+  onRetryStatus?: (message: string) => void
 ): Promise<T> {
-  const resolvedUrl = resolveApiUrl(url);
+  const primaryBase = getApiBaseUrl();
+  const fallbackBase = DEFAULT_REMOTE_API_BASE.replace(/\/+$/, '');
+  const canUseFallbackBase =
+    isNativeCapacitorApp() && Boolean(primaryBase) && primaryBase !== fallbackBase;
+
   let lastError: Error | null = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const useFallback = canUseFallbackBase && attempt === retries;
+    const resolvedUrl = useFallback
+      ? resolveApiUrl(url, fallbackBase)
+      : resolveApiUrl(url);
+
+    const { signal: attemptSignal, cleanup } = buildAttemptSignal(options.signal, 25000);
     try {
-      const resp = await fetch(resolvedUrl, options);
+      const resp = await fetch(resolvedUrl, { ...options, signal: attemptSignal });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
+        if ((resp.status === 502 || resp.status === 503 || resp.status === 504) && attempt < retries) {
+          throw new TypeError(`Server waking up (HTTP ${resp.status})`);
+        }
         throw new Error((data as { error?: string }).error || `Request failed (${resp.status})`);
       }
       return data as T;
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        throw err;
+      if (options.signal?.aborted) {
+        throw err instanceof Error ? err : new DOMException('Aborted', 'AbortError');
       }
       const rawMessage = err instanceof Error ? err.message : 'Network request failed.';
-      const isNetworkFailure =
+      const isTimeoutOrNetwork =
         err instanceof TypeError ||
-        /failed to fetch|networkerror|load failed|err_connection|err_name_not_resolved/i.test(
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        /failed to fetch|networkerror|load failed|timed out|waking up|err_connection|err_name_not_resolved/i.test(
           rawMessage
         );
-      lastError = isNetworkFailure
+      lastError = isTimeoutOrNetwork
         ? new Error(
-            'Unable to connect to the FlashDown inspection server. Please check your internet connection or verify the API endpoint in Settings.'
+            'Unable to connect to the FlashDown inspection server. If using the live server, wait a few seconds for it to wake up and tap Retry, or verify the API endpoint in Settings.'
           )
         : err instanceof Error
           ? err
           : new Error(rawMessage);
-      if (attempt < retries) {
-        await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
+      if (attempt < retries && isTimeoutOrNetwork) {
+        onRetryStatus?.(
+          `Waking up FlashDown server and retrying (${attempt + 2}/${retries + 1})...`
+        );
+        const delayMs = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
       }
+      if (!isTimeoutOrNetwork) {
+        throw lastError;
+      }
+    } finally {
+      cleanup();
     }
   }
   throw lastError || new Error('Request failed.');
@@ -113,18 +196,46 @@ async function fetchWithRetry<T>(
 
 export async function inspectMediaUrl(
   url: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  capturedStreamUrls?: string[],
+  onRetryStatus?: (message: string) => void
 ): Promise<ProviderInspectResult> {
-  return fetchWithRetry<ProviderInspectResult>('/api/media/inspect', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getSocialSessionHeaders(),
+  return fetchWithRetry<ProviderInspectResult>(
+    '/api/media/inspect',
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getSocialSessionHeaders(),
+      },
+      body: JSON.stringify(
+        capturedStreamUrls && capturedStreamUrls.length > 0
+          ? { url, capturedStreamUrls }
+          : { url }
+      ),
+      signal,
     },
-    body: JSON.stringify({ url }),
-    signal,
-  });
+    3,
+    onRetryStatus
+  );
+}
+
+export async function inspectBrowserPage(
+  url: string,
+  signal?: AbortSignal
+): Promise<BrowserPageInspectResult> {
+  return fetchWithRetry<BrowserPageInspectResult>(
+    '/api/browser/inspect-page',
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+      signal,
+    },
+    2
+  );
 }
 
 export async function searchYouTubeOfficial(
@@ -136,7 +247,7 @@ export async function searchYouTubeOfficial(
   setupMessage?: string;
 }> {
   const params = new URLSearchParams({ q: query });
-  return fetchWithRetry(`/api/youtube/search?${params.toString()}`, { signal }, 1);
+  return fetchWithRetry(`/api/youtube/search?${params.toString()}`, { signal }, 2);
 }
 
 export async function getApiHealth(): Promise<{
@@ -144,7 +255,7 @@ export async function getApiHealth(): Promise<{
   timestamp: string;
   providers: Array<{ id: string; name: string; configured: boolean }>;
 }> {
-  return fetchWithRetry('/api/health', {}, 1);
+  return fetchWithRetry('/api/health', {}, 2);
 }
 
 export async function getAdminOverview(idToken: string) {

@@ -148,7 +148,23 @@ export class DirectMediaProvider implements IMediaProvider {
       throw new Error('Too many redirects from media source.');
     }
 
-    if (!headResp.ok && headResp.status !== 405) {
+    if (headResp.status === 403 || headResp.status === 405 || headResp.status === 501) {
+      const rangeResp = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'FlashDown/1.0 (+https://flashdown.app)',
+          Range: 'bytes=0-1',
+        },
+        signal: AbortSignal.timeout(7000),
+      });
+      await rangeResp.body?.cancel().catch(() => {});
+      if (rangeResp.ok || rangeResp.status === 206) {
+        headResp = rangeResp;
+      }
+    }
+
+    if (!headResp.ok && headResp.status !== 206 && headResp.status !== 405) {
       throw new Error(`Source server returned HTTP ${headResp.status}.`);
     }
 
@@ -159,7 +175,9 @@ export class DirectMediaProvider implements IMediaProvider {
       );
     }
 
-    const contentLengthHeader = headResp.headers.get('content-length');
+    const contentLengthHeader =
+      headResp.headers.get('content-range')?.match(/\/(\d+)$/)?.[1] ||
+      headResp.headers.get('content-length');
     const sizeBytes = contentLengthHeader ? Number(contentLengthHeader) : undefined;
     const maxBytes = runtimeAdminSettings.maxFileSizeMb * 1024 * 1024 || envConfig.maxDownloadBytes;
     if (sizeBytes && sizeBytes > maxBytes) {

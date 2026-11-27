@@ -13,8 +13,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AdMobTestBanner } from '../components/AdMobTestBanner';
+import { MiniBrowserPanel } from '../components/MiniBrowserPanel';
 import { PlatformIcon } from '../components/PlatformIcon';
 import {
   SUPPORTED_PLATFORMS,
@@ -37,7 +38,7 @@ import type {
 } from '../types/media';
 import { QUICK_SAMPLE_MEDIA } from '../utils/constants';
 
-type TopCategory = 'search' | 'youtube' | 'music' | 'more';
+type TopCategory = 'search' | 'browser' | 'youtube' | 'music' | 'more';
 
 interface DownloadPageProps {
   onInspectResult: (result: ProviderInspectResult) => void;
@@ -49,8 +50,18 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
   recentTasks,
 }) => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { settings } = useSettings();
-  const [category, setCategory] = useState<TopCategory>('search');
+  const initialTabParam = searchParams.get('tab');
+  const initialBrowserUrl = searchParams.get('url') || undefined;
+  const [category, setCategory] = useState<TopCategory>(
+    initialTabParam === 'browser' ||
+      initialTabParam === 'youtube' ||
+      initialTabParam === 'music' ||
+      initialTabParam === 'more'
+      ? initialTabParam
+      : 'search'
+  );
   const [inputVal, setInputVal] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -70,6 +81,19 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
   useEffect(() => {
     void getSearchHistory().then(setSearchHistory);
   }, []);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (
+      tabParam === 'browser' ||
+      tabParam === 'search' ||
+      tabParam === 'youtube' ||
+      tabParam === 'music' ||
+      tabParam === 'more'
+    ) {
+      setCategory(tabParam);
+    }
+  }, [searchParams]);
 
   // Auto-detect copied links if enabled and permission granted
   useEffect(() => {
@@ -177,12 +201,13 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
 
   return (
     <div className="min-h-[calc(100vh-4rem)] flex flex-col">
-      {/* Top Category Header (Search / YouTube / Music / More) */}
+      {/* Top Category Header (Search / Browser / YouTube / Music / More) */}
       <header className="sticky top-0 z-30 bg-[#f5f5f4]/95 dark:bg-[#121212]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#292929]/70 pt-safe">
-        <div className="flex items-center justify-center sm:justify-start gap-4 sm:gap-7 px-4 max-w-4xl mx-auto">
+        <div className="flex items-center justify-center sm:justify-start gap-3 sm:gap-6 px-4 max-w-4xl mx-auto overflow-x-auto">
           {(
             [
               ['search', 'Search'],
+              ['browser', 'Browser'],
               ['youtube', 'YouTube'],
               ['music', 'Music'],
               ['more', 'More'],
@@ -204,6 +229,14 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
           })}
         </div>
       </header>
+
+      {/* BUILT-IN MINI BROWSER TAB */}
+      {category === 'browser' && (
+        <MiniBrowserPanel
+          initialUrl={initialBrowserUrl}
+          onInspectResult={onInspectResult}
+        />
+      )}
 
       {/* SEARCH TAB */}
       {category === 'search' && (

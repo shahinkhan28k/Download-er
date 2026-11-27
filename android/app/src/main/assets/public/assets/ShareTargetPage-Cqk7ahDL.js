@@ -1,19 +1,6 @@
 import { n as __toESM } from "./rolldown-runtime-C78Zp_UF.js";
 import { c as require_jsx_runtime, o as useNavigate, s as useSearchParams, u as require_react } from "./vendor-0Mo1qEAF.js";
-import { A as CircleCheck, I as inspectMediaUrl, M as createLucideIcon, T as LoaderCircle, _ as Share2, a as useSettings, g as ShieldAlert, t as extractUrlFromSharedText, y as RefreshCw } from "./index-BAXAJb8p.js";
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var ArrowLeft = createLucideIcon("arrow-left", [["path", {
-	d: "m12 19-7-7 7-7",
-	key: "1l729n"
-}], ["path", {
-	d: "M19 12H5",
-	key: "x3x0zl"
-}]]);
+import { B as inspectMediaUrl, D as LoaderCircle, F as ArrowLeft, N as CircleCheck, O as Globe, i as supportsNativeMiniBrowser, r as openNativeMiniBrowser, s as useSettings, t as extractUrlFromSharedText, v as ShieldAlert, x as RefreshCw, y as Share2 } from "./index-BAh3RKvc.js";
 // src/pages/ShareTargetPage.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_jsx_runtime = require_jsx_runtime();
@@ -57,7 +44,9 @@ var ShareTargetPage = ({ onStartDownload, onOpenFormatSheet }) => {
 		(async () => {
 			try {
 				setMessage(`Inspecting shared link: ${extracted}`);
-				const res = await inspectMediaUrl(extracted, controller.signal);
+				const res = await inspectMediaUrl(extracted, controller.signal, void 0, (retryMsg) => {
+					if (!controller.signal.aborted) setMessage(`${retryMsg}\n${extracted}`);
+				});
 				if (controller.signal.aborted) return;
 				setInspectResult(res);
 				if (res.permission.allowed && res.formats.length > 0 && autoFlag) {
@@ -103,7 +92,7 @@ var ShareTargetPage = ({ onStartDownload, onOpenFormatSheet }) => {
 					children: message
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex gap-2 pt-2",
+					className: "flex flex-wrap gap-2 pt-2",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							onClick: () => navigate("/"),
@@ -114,6 +103,20 @@ var ShareTargetPage = ({ onStartDownload, onOpenFormatSheet }) => {
 							onClick: handleRetry,
 							className: "flex-1 min-h-[44px] rounded-xl bg-[#FFD21F] text-[#121212] text-xs font-bold inline-flex items-center justify-center gap-1.5",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: "w-4 h-4" }), "Retry"]
+						}),
+						extracted && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							onClick: () => {
+								if (supportsNativeMiniBrowser()) openNativeMiniBrowser(extracted).then(async (bRes) => {
+									if (bRes.action === "inspect" && bRes.pageUrl) {
+										const next = await inspectMediaUrl(bRes.pageUrl, void 0, bRes.detectedMediaUrls);
+										setInspectResult(next);
+										onOpenFormatSheetRef.current(next);
+									}
+								});
+								else navigate(`/?tab=browser&url=${encodeURIComponent(extracted)}`);
+							},
+							className: "w-full min-h-[44px] rounded-xl border border-[#FFD21F]/50 text-[#B45309] dark:text-[#FFD21F] text-xs font-semibold inline-flex items-center justify-center gap-1.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Globe, { className: "w-4 h-4" }), "Open in Mini Browser"]
 						}),
 						inspectResult && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							onClick: () => onOpenFormatSheet(inspectResult),

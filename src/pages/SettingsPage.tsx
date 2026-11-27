@@ -168,7 +168,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
     if (isNativeCapacitorApp()) {
       const a = document.createElement('a');
-      a.href = `${DEFAULT_REMOTE_API_BASE.replace(/\/+$/, '')}${art.downloadUrl}${cacheBust}`;
+      const activeBase = (getApiBaseUrl() || DEFAULT_REMOTE_API_BASE).replace(/\/+$/, '');
+      a.href = `${activeBase}${art.downloadUrl}${cacheBust}`;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       document.body.appendChild(a);

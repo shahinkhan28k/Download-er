@@ -6,12 +6,17 @@ import { SocialAuthProvider } from './auth/SocialAuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FormatBottomSheet } from './components/FormatBottomSheet';
 import { ShareSheetSimulator } from './components/ShareSheetSimulator';
-import { isNativeCapacitorApp, setCustomApiBaseUrl } from './config/apiBase';
+import {
+  isEphemeralPreviewHost,
+  isNativeCapacitorApp,
+  setCustomApiBaseUrl,
+} from './config/apiBase';
 import { useDownloadManager } from './hooks/useDownloadManager';
 import { AppShell } from './layouts/AppShell';
+import { openNativeMiniBrowser, supportsNativeMiniBrowser } from './native/miniBrowserBridge';
 import { DownloadPage } from './pages/DownloadPage';
 import { MediaPlayerModal } from './player/MediaPlayerModal';
-import { inspectMediaUrl } from './services/apiClient';
+import { getApiHealth, inspectMediaUrl } from './services/apiClient';
 import { getFirestoreRuntimeConfig } from './services/firebase';
 import { SettingsProvider } from './settings/SettingsContext';
 import type { LocalMediaItem, ProviderInspectResult } from './types/media';
@@ -68,9 +73,16 @@ const FlashDownRoutes: React.FC = () => {
   const [shareSimOpen, setShareSimOpen] = useState(false);
 
   useEffect(() => {
+    void getApiHealth().catch(() => {
+      // Silent background wake-up ping for Render cold starts
+    });
     void getFirestoreRuntimeConfig()
       .then((cfg) => {
-        if (cfg?.liveHostingUrl && isNativeCapacitorApp()) {
+        if (
+          cfg?.liveHostingUrl &&
+          isNativeCapacitorApp() &&
+          !isEphemeralPreviewHost(cfg.liveHostingUrl)
+        ) {
           setCustomApiBaseUrl(cfg.liveHostingUrl);
         }
       })
@@ -186,6 +198,22 @@ const FlashDownRoutes: React.FC = () => {
         }
         onOpenStatusSaver={() => navigate('/settings?tool=whatsapp')}
         onReinspect={(url) => void handleDownloadAgain(url)}
+        onOpenMiniBrowser={(url) => {
+          if (supportsNativeMiniBrowser()) {
+            void openNativeMiniBrowser(url).then(async (bRes) => {
+              if (bRes.action === 'inspect' && bRes.pageUrl) {
+                const next = await inspectMediaUrl(
+                  bRes.pageUrl,
+                  undefined,
+                  bRes.detectedMediaUrls
+                );
+                setInspectResult(next);
+              }
+            });
+          } else {
+            navigate(`/?tab=browser&url=${encodeURIComponent(url)}`);
+          }
+        }}
       />
 
       <MediaPlayerModal

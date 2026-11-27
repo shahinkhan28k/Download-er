@@ -73,5 +73,5 @@ export const runtimeAdminSettings: RuntimeAdminSettings = {
   rateLimitPerMinute: envConfig.rateLimitPerMin,
   maxFileSizeMb: Math.round(envConfig.maxDownloadBytes / (1024 * 1024)),
   liveHostingUrl:
-    envConfig.appUrl || 'https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app',
+    envConfig.appUrl || 'https://download-er-com.onrender.com',
 };

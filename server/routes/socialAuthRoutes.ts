@@ -61,7 +61,7 @@ function hasValidOriginOrHeader(req: Request): boolean {
   const reqHost = typeof req.headers.host === 'string' ? req.headers.host : '';
   if (
     typeof origin === 'string' &&
-    (/^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|(capacitor|ionic|app):\/\/localhost|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app)$/i.test(
+    (/^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|(capacitor|ionic|app):\/\/localhost|https:\/\/download-er-com\.onrender\.com|https:\/\/[a-z0-9-]+\.onrender\.com|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app)$/i.test(
       origin
     ) ||
       origin === runtimeAdminSettings.liveHostingUrl ||

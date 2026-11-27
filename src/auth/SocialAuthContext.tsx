@@ -93,7 +93,7 @@ function isTrustedOAuthMessageOrigin(origin: string): boolean {
   if (configuredApiBase && origin === configuredApiBase) {
     return true;
   }
-  return /^(https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app|https?:\/\/localhost(:\d+)?)$/i.test(
+  return /^(https:\/\/download-er-com\.onrender\.com|https:\/\/[a-z0-9-]+\.onrender\.com|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app|https?:\/\/localhost(:\d+)?)$/i.test(
     origin
   );
 }

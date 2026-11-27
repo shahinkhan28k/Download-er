@@ -49,10 +49,10 @@ export interface SocialProviderMeta {
 }
 
 const DEFAULT_PUBLIC_APP_URL =
-  'https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app';
+  'https://download-er-com.onrender.com';
 
 const ALLOWED_REDIRECT_ORIGINS =
-  /^(https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app|https?:\/\/localhost(:\d+)?)$/i;
+  /^(https:\/\/download-er-com\.onrender\.com|https:\/\/[a-z0-9-]+\.onrender\.com|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app|https?:\/\/localhost(:\d+)?)$/i;
 
 const SESSION_COOKIE_NAME = 'fd_social_sid';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -210,9 +210,6 @@ export function getSafeSessionConnections(
 }
 
 export function resolveSafeAppOrigin(req: Request, requestedOrigin?: string): string {
-  if (envConfig.appUrl) {
-    return envConfig.appUrl;
-  }
   const cleanRequested = requestedOrigin?.trim().replace(/\/+$/, '');
   const reqHost = typeof req.headers.host === 'string' ? req.headers.host : '';
   const sameHostOrigin =
@@ -222,6 +219,7 @@ export function resolveSafeAppOrigin(req: Request, requestedOrigin?: string): st
     cleanRequested &&
     (ALLOWED_REDIRECT_ORIGINS.test(cleanRequested) ||
       cleanRequested === runtimeAdminSettings.liveHostingUrl ||
+      (envConfig.appUrl && cleanRequested === envConfig.appUrl) ||
       (sameHostOrigin && cleanRequested === sameHostOrigin))
   ) {
     return cleanRequested;
@@ -231,11 +229,12 @@ export function resolveSafeAppOrigin(req: Request, requestedOrigin?: string): st
     typeof reqOrigin === 'string' &&
     (ALLOWED_REDIRECT_ORIGINS.test(reqOrigin.trim()) ||
       reqOrigin.trim().replace(/\/+$/, '') === runtimeAdminSettings.liveHostingUrl ||
+      (envConfig.appUrl && reqOrigin.trim().replace(/\/+$/, '') === envConfig.appUrl) ||
       (sameHostOrigin && reqOrigin.trim().replace(/\/+$/, '') === sameHostOrigin))
   ) {
     return reqOrigin.trim().replace(/\/+$/, '');
   }
-  return runtimeAdminSettings.liveHostingUrl || DEFAULT_PUBLIC_APP_URL;
+  return runtimeAdminSettings.liveHostingUrl || envConfig.appUrl || DEFAULT_PUBLIC_APP_URL;
 }
 
 export function getProviderCatalog(): SocialProviderMeta[] {

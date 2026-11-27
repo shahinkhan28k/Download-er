@@ -3,9 +3,11 @@ import { Readable } from 'stream';
 import { envConfig, runtimeAdminSettings } from '../config/env.ts';
 import { providerRegistry } from '../providers/ProviderRegistry.ts';
 import { sanitizeFilename } from '../security/ssrfGuard.ts';
+import { inspectBrowserPage } from '../services/browserInspectorService.ts';
 import { getUserSocialTokensForRequest } from '../services/socialAuthService.ts';
 import { telemetryService } from '../services/telemetryService.ts';
 import {
+  browserInspectPageSchema,
   inspectMediaSchema,
   streamMediaQuerySchema,
   youtubeSearchSchema,
@@ -31,11 +33,62 @@ export async function inspectMediaController(req: Request, res: Response): Promi
   try {
     const userTokens = getUserSocialTokensForRequest(req);
     const result = await providerRegistry.inspectUrl(parsed.data.url, userTokens);
+
+    if (
+      result.formats.length === 0 &&
+      Array.isArray(parsed.data.capturedStreamUrls) &&
+      parsed.data.capturedStreamUrls.length > 0
+    ) {
+      const candidateUrls = parsed.data.capturedStreamUrls.slice(0, 3);
+      for (const streamUrl of candidateUrls) {
+        try {
+          const perm = await providerRegistry.directProvider.getDownloadPermission(streamUrl);
+          if (perm.allowed) {
+            const fmts = await providerRegistry.directProvider.getAvailableFormats(streamUrl);
+            if (fmts.length > 0) {
+              result.formats.push(...fmts);
+            }
+          }
+        } catch {
+          // Ignore individual rejected/expired stream candidate
+        }
+      }
+
+      if (result.formats.length > 0) {
+        result.valid = true;
+        result.permission = {
+          allowed: true,
+          status: 'permitted',
+          reason: 'Verified media stream detected in FlashDown Mini Browser and ready for download.',
+          officialActionLabel: result.permission.officialActionLabel,
+        };
+      }
+    }
+
     telemetryService.recordInspection(result.platform);
     res.json(result);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Failed to inspect URL.';
     telemetryService.recordError('/api/media/inspect', 'INSPECT_FAILED', msg);
+    res.status(422).json({ error: msg });
+  }
+}
+
+export async function browserInspectPageController(req: Request, res: Response): Promise<void> {
+  const parsed = browserInspectPageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid URL for Mini Browser.',
+    });
+    return;
+  }
+
+  try {
+    const pageInfo = await inspectBrowserPage(parsed.data.url);
+    res.json(pageInfo);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to load webpage.';
+    telemetryService.recordError('/api/browser/inspect-page', 'BROWSER_INSPECT_FAILED', msg);
     res.status(422).json({ error: msg });
   }
 }

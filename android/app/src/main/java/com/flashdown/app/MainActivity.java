@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(MiniBrowserPlugin.class);
         super.onCreate(savedInstanceState);
         captureShareIntent(getIntent());
     }
@@ -23,23 +24,22 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         captureShareIntent(intent);
-        dispatchPendingShare();
+        scheduleDispatchShare(0);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        if (pendingShareText != null && getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().postDelayed(this::dispatchPendingShare, 600);
+        if (pendingShareText != null) {
+            scheduleDispatchShare(0);
         }
     }
 
     private void captureShareIntent(Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
-        String type = intent.getType();
 
-        if (Intent.ACTION_SEND.equals(action) && type != null && type.startsWith("text/")) {
+        if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
             String text = intent.getStringExtra(Intent.EXTRA_TEXT);
             if (text == null || text.trim().isEmpty()) {
                 text = intent.getStringExtra(Intent.EXTRA_SUBJECT);
@@ -64,15 +64,30 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private void dispatchPendingShare() {
+    private void scheduleDispatchShare(final int attempt) {
         if (pendingShareText == null || getBridge() == null) return;
-        WebView webView = getBridge().getWebView();
+        final WebView webView = getBridge().getWebView();
         if (webView == null) return;
-        String textToSend = pendingShareText;
-        pendingShareText = null;
-        String encoded = URLEncoder.encode(textToSend, StandardCharsets.UTF_8).replace("+", "%20");
-        String targetPath = "/share-target?text=" + encoded;
-        String js = "window.location.assign('" + targetPath + "');";
-        webView.post(() -> webView.evaluateJavascript(js, null));
+
+        webView.postDelayed(() -> {
+            if (pendingShareText == null) return;
+            String currentUrl = webView.getUrl();
+            boolean ready =
+                currentUrl != null &&
+                currentUrl.startsWith("https://localhost") &&
+                webView.getProgress() >= 100;
+
+            if (!ready && attempt < 15) {
+                scheduleDispatchShare(attempt + 1);
+                return;
+            }
+
+            String textToSend = pendingShareText;
+            pendingShareText = null;
+            String encoded = URLEncoder.encode(textToSend, StandardCharsets.UTF_8).replace("+", "%20");
+            String targetPath = "/share-target?text=" + encoded;
+            String js = "window.location.assign('" + targetPath + "');";
+            webView.evaluateJavascript(js, null);
+        }, attempt == 0 ? 400 : 250);
     }
 }

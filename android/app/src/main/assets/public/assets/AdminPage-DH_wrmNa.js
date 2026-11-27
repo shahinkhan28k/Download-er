@@ -1,6 +1,6 @@
 import { n as __toESM } from "./rolldown-runtime-C78Zp_UF.js";
 import { c as require_jsx_runtime, u as require_react } from "./vendor-0Mo1qEAF.js";
-import { B as isNativeCapacitorApp, H as setCustomApiBaseUrl, L as updateAdminConfig, M as createLucideIcon, P as getAdminOverview, U as useAuth, X as saveFirestoreRuntimeConfig, Y as getFirestoreRuntimeConfig, h as ShieldCheck, s as formatBytes, y as RefreshCw, z as getApiBaseUrl } from "./index-BAXAJb8p.js";
+import { $ as getFirestoreRuntimeConfig, I as createLucideIcon, K as setCustomApiBaseUrl, O as Globe, R as getAdminOverview, U as getApiBaseUrl, V as updateAdminConfig, W as isNativeCapacitorApp, _ as ShieldCheck, et as saveFirestoreRuntimeConfig, l as formatBytes, q as useAuth, x as RefreshCw } from "./index-BAh3RKvc.js";
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -11,28 +11,6 @@ var Activity = createLucideIcon("activity", [["path", {
 	d: "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2",
 	key: "169zse"
 }]]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var Globe = createLucideIcon("globe", [
-	["circle", {
-		cx: "12",
-		cy: "12",
-		r: "10",
-		key: "1mglay"
-	}],
-	["path", {
-		d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20",
-		key: "13o1zl"
-	}],
-	["path", {
-		d: "M2 12h20",
-		key: "9i4pu4"
-	}]
-]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -67,7 +45,7 @@ var AdminPage = () => {
 	const [maxFileSizeMb, setMaxFileSizeMb] = (0, import_react.useState)(500);
 	const [liveHostingUrl, setLiveHostingUrl] = (0, import_react.useState)(() => {
 		if (!isNativeCapacitorApp() && typeof window !== "undefined" && window.location.protocol === "https:") return window.location.origin;
-		return getApiBaseUrl() || "https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app";
+		return getApiBaseUrl() || "https://download-er-com.onrender.com";
 	});
 	const [saving, setSaving] = (0, import_react.useState)(false);
 	const loadData = async () => {

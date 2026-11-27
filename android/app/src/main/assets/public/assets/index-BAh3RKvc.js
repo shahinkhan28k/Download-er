@@ -1,6 +1,6 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/PlayPage-CX163gnG.js","assets/rolldown-runtime-C78Zp_UF.js","assets/vendor-0Mo1qEAF.js","assets/rotate-ccw-CPRCuDhY.js","assets/SettingsPage-D8rdbRWf.js","assets/ShareTargetPage-iyPYQG0m.js","assets/AdminPage-DnNA0ThJ.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/PlayPage-zvND94Di.js","assets/rolldown-runtime-C78Zp_UF.js","assets/vendor-0Mo1qEAF.js","assets/rotate-ccw-BCc8NF_e.js","assets/SettingsPage-DZE6n5tQ.js","assets/ShareTargetPage-Cqk7ahDL.js","assets/AdminPage-DH_wrmNa.js"])))=>i.map(i=>d[i]);
 import { n as __toESM } from "./rolldown-runtime-C78Zp_UF.js";
-import { a as Routes, c as require_jsx_runtime, i as Route, l as require_client, n as NavLink, o as useNavigate, r as Navigate, t as BrowserRouter, u as require_react } from "./vendor-0Mo1qEAF.js";
+import { a as Routes, c as require_jsx_runtime, i as Route, l as require_client, n as NavLink, o as useNavigate, r as Navigate, s as useSearchParams, t as BrowserRouter, u as require_react } from "./vendor-0Mo1qEAF.js";
 import { _ as signInWithPopup, a as onSnapshot, c as writeBatch, d as getFirestore, f as serverTimestamp, g as onAuthStateChanged, h as getAuth, i as getDocs, l as collection, m as deleteUser, n as getDoc, o as setDoc, p as GoogleAuthProvider, r as getDocFromServer, s as updateDoc, t as deleteDoc, u as doc, v as signOut, y as initializeApp } from "./firebase-CuwokILw.js";
 // \0vite/modulepreload-polyfill.js
 (function polyfill() {
@@ -3971,8 +3971,17 @@ function useAuth() {
 }
 // src/config/apiBase.ts
 var STORAGE_KEY = "flashdown_api_base_url";
-var LEGACY_STALE_HOSTS = ["ais-pre-jgknkkj6zrdakx7unylmg6-156055627403.asia-east1.run.app", "ais-dev-jgknkkj6zrdakx7unylmg6-156055627403.asia-east1.run.app"];
-var DEFAULT_REMOTE_API_BASE = "https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app";
+var LEGACY_STALE_HOSTS = [
+	"ais-pre-jgknkkj6zrdakx7unylmg6-156055627403.asia-east1.run.app",
+	"ais-dev-jgknkkj6zrdakx7unylmg6-156055627403.asia-east1.run.app",
+	"ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app",
+	"ais-dev-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app"
+];
+var DEFAULT_REMOTE_API_BASE = "https://download-er-com.onrender.com";
+function isEphemeralPreviewHost(url) {
+	const lower = url.trim().toLowerCase();
+	return LEGACY_STALE_HOSTS.some((host) => lower.includes(host)) || /^https?:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app/i.test(lower);
+}
 function isNativeCapacitorApp() {
 	if (typeof window === "undefined") return false;
 	const cap = window.Capacitor;
@@ -3985,7 +3994,7 @@ function getApiBaseUrl() {
 		const saved = window.localStorage.getItem(STORAGE_KEY);
 		if (saved && /^https?:\/\/.+/i.test(saved.trim())) {
 			const cleaned = saved.trim().replace(/\/+$/, "");
-			if (LEGACY_STALE_HOSTS.some((host) => cleaned.includes(host))) window.localStorage.removeItem(STORAGE_KEY);
+			if (isEphemeralPreviewHost(cleaned)) window.localStorage.removeItem(STORAGE_KEY);
 			else return cleaned;
 		}
 	} catch {}
@@ -3998,12 +4007,13 @@ function setCustomApiBaseUrl(url) {
 		window.localStorage.removeItem(STORAGE_KEY);
 		return;
 	}
+	if (isNativeCapacitorApp() && isEphemeralPreviewHost(cleaned)) return;
 	window.localStorage.setItem(STORAGE_KEY, cleaned);
 }
-function resolveApiUrl(path) {
+function resolveApiUrl(path, overrideBase) {
 	if (/^https?:\/\//i.test(path)) return path;
 	const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-	const base = getApiBaseUrl();
+	const base = overrideBase !== void 0 ? overrideBase.trim().replace(/\/+$/, "") : getApiBaseUrl();
 	return base ? `${base}${normalizedPath}` : normalizedPath;
 }
 // src/services/apiClient.ts
@@ -4023,23 +4033,66 @@ function getLinkedWebsiteOrigin() {
 function isSocialOAuthPlatform(platform) {
 	return platform === "facebook" || platform === "youtube" || platform === "twitter" || platform === "instagram" || platform === "tiktok" || platform === "soundcloud";
 }
-async function fetchWithRetry(url, options = {}, retries = 2) {
-	const resolvedUrl = resolveApiUrl(url);
+var RETRY_DELAYS_MS = [
+	1500,
+	3e3,
+	5e3,
+	7e3
+];
+function buildAttemptSignal(callerSignal, timeoutMs = 25e3) {
+	const controller = new AbortController();
+	const timer = globalThis.setTimeout(() => controller.abort(/* @__PURE__ */ new Error("Request timed out.")), timeoutMs);
+	const onCallerAbort = () => controller.abort(callerSignal?.reason);
+	if (callerSignal) {
+		if (callerSignal.aborted) controller.abort(callerSignal.reason);
+		else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+	}
+	return {
+		signal: controller.signal,
+		cleanup: () => {
+			globalThis.clearTimeout(timer);
+			if (callerSignal) callerSignal.removeEventListener("abort", onCallerAbort);
+		}
+	};
+}
+async function fetchWithRetry(url, options = {}, retries = 3, onRetryStatus) {
+	const primaryBase = getApiBaseUrl();
+	const fallbackBase = DEFAULT_REMOTE_API_BASE.replace(/\/+$/, "");
+	const canUseFallbackBase = isNativeCapacitorApp() && Boolean(primaryBase) && primaryBase !== fallbackBase;
 	let lastError = null;
-	for (let attempt = 0; attempt <= retries; attempt++) try {
-		const resp = await fetch(resolvedUrl, options);
-		const data = await resp.json().catch(() => ({}));
-		if (!resp.ok) throw new Error(data.error || `Request failed (${resp.status})`);
-		return data;
-	} catch (err) {
-		if (err instanceof DOMException && err.name === "AbortError") throw err;
-		const rawMessage = err instanceof Error ? err.message : "Network request failed.";
-		lastError = err instanceof TypeError || /failed to fetch|networkerror|load failed|err_connection|err_name_not_resolved/i.test(rawMessage) ? /* @__PURE__ */ new Error("Unable to connect to the FlashDown inspection server. Please check your internet connection or verify the API endpoint in Settings.") : err instanceof Error ? err : new Error(rawMessage);
-		if (attempt < retries) await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
+	for (let attempt = 0; attempt <= retries; attempt++) {
+		const resolvedUrl = canUseFallbackBase && attempt === retries ? resolveApiUrl(url, fallbackBase) : resolveApiUrl(url);
+		const { signal: attemptSignal, cleanup } = buildAttemptSignal(options.signal, 25e3);
+		try {
+			const resp = await fetch(resolvedUrl, {
+				...options,
+				signal: attemptSignal
+			});
+			const data = await resp.json().catch(() => ({}));
+			if (!resp.ok) {
+				if ((resp.status === 502 || resp.status === 503 || resp.status === 504) && attempt < retries) throw new TypeError(`Server waking up (HTTP ${resp.status})`);
+				throw new Error(data.error || `Request failed (${resp.status})`);
+			}
+			return data;
+		} catch (err) {
+			if (options.signal?.aborted) throw err instanceof Error ? err : new DOMException("Aborted", "AbortError");
+			const rawMessage = err instanceof Error ? err.message : "Network request failed.";
+			const isTimeoutOrNetwork = err instanceof TypeError || err instanceof DOMException && err.name === "AbortError" || /failed to fetch|networkerror|load failed|timed out|waking up|err_connection|err_name_not_resolved/i.test(rawMessage);
+			lastError = isTimeoutOrNetwork ? /* @__PURE__ */ new Error("Unable to connect to the FlashDown inspection server. If using the live server, wait a few seconds for it to wake up and tap Retry, or verify the API endpoint in Settings.") : err instanceof Error ? err : new Error(rawMessage);
+			if (attempt < retries && isTimeoutOrNetwork) {
+				onRetryStatus?.(`Waking up FlashDown server and retrying (${attempt + 2}/${retries + 1})...`);
+				const delayMs = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+				await new Promise((r) => setTimeout(r, delayMs));
+				continue;
+			}
+			if (!isTimeoutOrNetwork) throw lastError;
+		} finally {
+			cleanup();
+		}
 	}
 	throw lastError || /* @__PURE__ */ new Error("Request failed.");
 }
-async function inspectMediaUrl(url, signal) {
+async function inspectMediaUrl(url, signal, capturedStreamUrls, onRetryStatus) {
 	return fetchWithRetry("/api/media/inspect", {
 		method: "POST",
 		credentials: "include",
@@ -4047,12 +4100,27 @@ async function inspectMediaUrl(url, signal) {
 			"Content-Type": "application/json",
 			...getSocialSessionHeaders()
 		},
+		body: JSON.stringify(capturedStreamUrls && capturedStreamUrls.length > 0 ? {
+			url,
+			capturedStreamUrls
+		} : { url }),
+		signal
+	}, 3, onRetryStatus);
+}
+async function inspectBrowserPage(url, signal) {
+	return fetchWithRetry("/api/browser/inspect-page", {
+		method: "POST",
+		credentials: "include",
+		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ url }),
 		signal
-	});
+	}, 2);
 }
 async function searchYouTubeOfficial(query, signal) {
-	return fetchWithRetry(`/api/youtube/search?${new URLSearchParams({ q: query }).toString()}`, { signal }, 1);
+	return fetchWithRetry(`/api/youtube/search?${new URLSearchParams({ q: query }).toString()}`, { signal }, 2);
+}
+async function getApiHealth() {
+	return fetchWithRetry("/api/health", {}, 2);
 }
 async function getAdminOverview(idToken) {
 	return fetchWithRetry("/api/admin/overview", { headers: { Authorization: `Bearer ${idToken}` } }, 0);
@@ -4151,7 +4219,7 @@ function isTrustedOAuthMessageOrigin(origin) {
 	if (typeof window !== "undefined" && origin === window.location.origin) return true;
 	const configuredApiBase = getApiBaseUrl();
 	if (configuredApiBase && origin === configuredApiBase) return true;
-	return /^(https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app|https?:\/\/localhost(:\d+)?)$/i.test(origin);
+	return /^(https:\/\/download-er-com\.onrender\.com|https:\/\/[a-z0-9-]+\.onrender\.com|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app|https?:\/\/localhost(:\d+)?)$/i.test(origin);
 }
 var SocialAuthContext = (0, import_react.createContext)(null);
 var SocialAuthProvider = ({ children }) => {
@@ -4356,6 +4424,19 @@ var createLucideIcon = (iconName, iconNode) => {
 	Component.displayName = toPascalCase(iconName);
 	return Component;
 };
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ArrowLeft = createLucideIcon("arrow-left", [["path", {
+	d: "m12 19-7-7 7-7",
+	key: "1l729n"
+}], ["path", {
+	d: "M19 12H5",
+	key: "x3x0zl"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -4664,6 +4745,28 @@ var Ghost = createLucideIcon("ghost", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Globe = createLucideIcon("globe", [
+	["circle", {
+		cx: "12",
+		cy: "12",
+		r: "10",
+		key: "1mglay"
+	}],
+	["path", {
+		d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20",
+		key: "13o1zl"
+	}],
+	["path", {
+		d: "M2 12h20",
+		key: "9i4pu4"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var History = createLucideIcon("history", [
 	["path", {
 		d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
@@ -4678,6 +4781,19 @@ var History = createLucideIcon("history", [
 		key: "1fdv2h"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var House = createLucideIcon("house", [["path", {
+	d: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8",
+	key: "5wwlr5"
+}], ["path", {
+	d: "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+	key: "r6nss1"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -4888,6 +5004,19 @@ var RefreshCw = createLucideIcon("refresh-cw", [
 		key: "1cv678"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var RotateCw = createLucideIcon("rotate-cw", [["path", {
+	d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8",
+	key: "1p45f6"
+}], ["path", {
+	d: "M21 3v5h-5",
+	key: "1q7to0"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -5381,7 +5510,7 @@ var PlatformIcon = ({ platform, className = "w-8 h-8" }) => {
 	}
 };
 // src/components/FormatBottomSheet.tsx
-var FormatBottomSheet = ({ result, onClose, onStartDownload, onOpenStatusSaver, onReinspect }) => {
+var FormatBottomSheet = ({ result, onClose, onStartDownload, onOpenStatusSaver, onReinspect, onOpenMiniBrowser }) => {
 	const { connections, connectingProvider, error: socialError, setupGuide, connectSocial, clearSetupGuide } = useSocialAuth();
 	const [selectedFormatId, setSelectedFormatId] = (0, import_react.useState)("");
 	const [showEmbedPlayer, setShowEmbedPlayer] = (0, import_react.useState)(false);
@@ -5685,6 +5814,16 @@ var FormatBottomSheet = ({ result, onClose, onStartDownload, onOpenStatusSaver, 
 								rel: "noopener noreferrer",
 								className: "flex-1 min-h-[48px] rounded-xl border border-stone-300 dark:border-[#292929] bg-stone-100 dark:bg-[#191919] text-stone-900 dark:text-white font-semibold text-sm flex items-center justify-center gap-2",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExternalLink, { className: "w-4 h-4" }), permission.officialActionLabel || `Open on ${result.platformName}`]
+							}),
+							onOpenMiniBrowser && (metadata?.officialWatchUrl || metadata?.sourceUrl) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									const target = metadata.officialWatchUrl || metadata.sourceUrl;
+									onClose();
+									onOpenMiniBrowser(target);
+								},
+								className: "flex-1 min-h-[48px] rounded-xl border border-[#FFD21F]/50 text-[#B45309] dark:text-[#FFD21F] font-semibold text-sm flex items-center justify-center gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Globe, { className: "w-4 h-4" }), "Mini Browser"]
 							})
 						]
 					})
@@ -7133,6 +7272,15 @@ var SystemBarsPluginWeb = class extends WebPlugin {
 	}
 };
 registerPlugin("SystemBars", { web: () => new SystemBarsPluginWeb() });
+// src/native/miniBrowserBridge.ts
+var MiniBrowserNative = registerPlugin("MiniBrowser");
+function supportsNativeMiniBrowser() {
+	return isNativeCapacitorApp();
+}
+async function openNativeMiniBrowser(url) {
+	if (!isNativeCapacitorApp()) return { action: "closed" };
+	return MiniBrowserNative.open({ url });
+}
 // node_modules/@capacitor-community/admob/dist/esm/native-ads/native-ad-template.enum.js
 /**
 * Layouts rendered by the native Google Mobile Ads SDK.
@@ -7588,7 +7736,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 		return baseModule().catch(handlePreloadError);
 	});
 };
-var AdMob = registerPlugin("AdMob", { web: () => __vitePreload(() => import("./web-TF5gcCkU.js").then((m) => new m.AdMobWeb()), []) });
+var AdMob = registerPlugin("AdMob", { web: () => __vitePreload(() => import("./web-mvqdnqTI.js").then((m) => new m.AdMobWeb()), []) });
 // src/services/admobService.ts
 var ADMOB_TEST_BANNER_ID = "ca-app-pub-3940256099942544/6300978111";
 var initialized = false;
@@ -7866,11 +8014,560 @@ function getPlatformLabel(id) {
 	if (id === "direct") return "Direct Media";
 	return SUPPORTED_PLATFORMS.find((p) => p.id === id)?.name || id;
 }
+// src/components/MiniBrowserPanel.tsx
+var SPEED_DIAL_SITES = [
+	{
+		id: "facebook",
+		name: "Facebook",
+		subtitle: "Browse Reels & Watch",
+		url: "https://m.facebook.com",
+		platform: "facebook"
+	},
+	{
+		id: "youtube",
+		name: "YouTube",
+		subtitle: "Browse & Play Videos",
+		url: "https://m.youtube.com",
+		platform: "youtube"
+	},
+	{
+		id: "twitter",
+		name: "Twitter / X",
+		subtitle: "Browse X Video Posts",
+		url: "https://x.com",
+		platform: "twitter"
+	},
+	{
+		id: "instagram",
+		name: "Instagram",
+		subtitle: "Browse Reels & Clips",
+		url: "https://www.instagram.com",
+		platform: "instagram"
+	},
+	{
+		id: "tiktok",
+		name: "TikTok",
+		subtitle: "Browse Short Videos",
+		url: "https://www.tiktok.com",
+		platform: "tiktok"
+	},
+	{
+		id: "soundcloud",
+		name: "SoundCloud",
+		subtitle: "Browse Audio & Tracks",
+		url: "https://soundcloud.com",
+		platform: "soundcloud"
+	},
+	{
+		id: "dailymotion",
+		name: "Dailymotion",
+		subtitle: "Watch & Play Channels",
+		url: "https://www.dailymotion.com",
+		platform: "dailymotion"
+	},
+	{
+		id: "sample",
+		name: "Sample HD Clip",
+		subtitle: "Instant MP4 Test",
+		url: "/api/samples/tokyo-rain-720p.mp4",
+		platform: "direct"
+	}
+];
+function normalizeBrowserInput(raw) {
+	const trimmed = raw.trim();
+	const extracted = extractUrlFromSharedText(trimmed);
+	if (extracted) return {
+		kind: "url",
+		value: extracted
+	};
+	if (trimmed.startsWith("/api/samples/")) return {
+		kind: "url",
+		value: trimmed
+	};
+	if (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/:?#].*)?$/i.test(trimmed) && !/\s/.test(trimmed)) return {
+		kind: "url",
+		value: `https://${trimmed}`
+	};
+	return {
+		kind: "search",
+		value: trimmed
+	};
+}
+var MiniBrowserPanel = ({ initialUrl, onInspectResult }) => {
+	const isNative = supportsNativeMiniBrowser();
+	const [addressInput, setAddressInput] = (0, import_react.useState)(initialUrl || "");
+	const [history, setHistory] = (0, import_react.useState)([]);
+	const [historyIdx, setHistoryIdx] = (0, import_react.useState)(-1);
+	const [loading, setLoading] = (0, import_react.useState)(false);
+	const [inspecting, setInspecting] = (0, import_react.useState)(false);
+	const [statusMessage, setStatusMessage] = (0, import_react.useState)(null);
+	const [errorMsg, setErrorMsg] = (0, import_react.useState)(null);
+	const [pageResult, setPageResult] = (0, import_react.useState)(null);
+	const [searchItems, setSearchItems] = (0, import_react.useState)([]);
+	const [activeStreamUrl, setActiveStreamUrl] = (0, import_react.useState)(null);
+	const abortRef = (0, import_react.useRef)(null);
+	const lastInitialRef = (0, import_react.useRef)(void 0);
+	const currentUrl = historyIdx >= 0 ? history[historyIdx] : "";
+	const inspectPageOrMedia = (0, import_react.useCallback)(async (targetUrl, capturedStreamUrls) => {
+		setInspecting(true);
+		setErrorMsg(null);
+		setStatusMessage("Inspecting video & download options...");
+		try {
+			onInspectResult(await inspectMediaUrl(targetUrl, void 0, capturedStreamUrls, (msg) => setStatusMessage(msg)));
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : "Unable to inspect this URL for downloads.");
+		} finally {
+			setInspecting(false);
+			setStatusMessage(null);
+		}
+	}, [onInspectResult]);
+	const launchNativeWebView = (0, import_react.useCallback)(async (targetUrl) => {
+		setErrorMsg(null);
+		setStatusMessage("Opening interactive Mini Browser...");
+		try {
+			const res = await openNativeMiniBrowser(targetUrl);
+			if (res.action === "inspect" && res.pageUrl) {
+				setAddressInput(res.pageUrl);
+				await inspectPageOrMedia(res.pageUrl, res.detectedMediaUrls);
+			} else if (res.pageUrl) setAddressInput(res.pageUrl);
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : "Unable to launch native browser window.");
+		} finally {
+			setStatusMessage(null);
+		}
+	}, [inspectPageOrMedia]);
+	const navigateTo = (0, import_react.useCallback)(async (rawInput, pushToHistory = true) => {
+		const normalized = normalizeBrowserInput(rawInput);
+		if (!normalized.value) return;
+		setErrorMsg(null);
+		setSearchItems([]);
+		setActiveStreamUrl(null);
+		if (normalized.kind === "search") {
+			setLoading(true);
+			setPageResult(null);
+			setStatusMessage(`Searching "${normalized.value}"...`);
+			try {
+				const yt = await searchYouTubeOfficial(normalized.value);
+				if (yt.configured && yt.items.length > 0) setSearchItems(yt.items);
+				else {
+					const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(normalized.value)}`;
+					if (isNative) await launchNativeWebView(googleUrl);
+					else setErrorMsg(yt.setupMessage || "Paste a full video/website link (e.g. https://m.facebook.com) to browse or download.");
+				}
+			} catch (err) {
+				setErrorMsg(err instanceof Error ? err.message : "Search failed.");
+			} finally {
+				setLoading(false);
+				setStatusMessage(null);
+			}
+			return;
+		}
+		const targetUrl = normalized.value;
+		setAddressInput(targetUrl);
+		if (targetUrl.startsWith("/api/samples/")) {
+			await inspectPageOrMedia(targetUrl);
+			return;
+		}
+		if (pushToHistory) setHistory((prev) => {
+			const next = [...prev.slice(0, historyIdx + 1), targetUrl];
+			setHistoryIdx(next.length - 1);
+			return next;
+		});
+		abortRef.current?.abort();
+		const controller = new AbortController();
+		abortRef.current = controller;
+		setLoading(true);
+		setStatusMessage(`Loading ${targetUrl}...`);
+		try {
+			const info = await inspectBrowserPage(targetUrl, controller.signal);
+			if (controller.signal.aborted) return;
+			setPageResult(info);
+			setAddressInput(info.finalUrl);
+			if (info.isDirectMedia && info.detectedStreams[0]) setActiveStreamUrl(info.detectedStreams[0].url);
+		} catch (err) {
+			if (err instanceof DOMException && err.name === "AbortError") return;
+			setErrorMsg(err instanceof Error ? err.message : "Could not load this page.");
+		} finally {
+			setLoading(false);
+			setStatusMessage(null);
+		}
+	}, [
+		historyIdx,
+		inspectPageOrMedia,
+		isNative,
+		launchNativeWebView
+	]);
+	(0, import_react.useEffect)(() => {
+		if (initialUrl && initialUrl !== lastInitialRef.current) {
+			lastInitialRef.current = initialUrl;
+			navigateTo(initialUrl, true);
+		}
+	}, [initialUrl, navigateTo]);
+	const handleBack = () => {
+		if (historyIdx > 0) {
+			const prevIdx = historyIdx - 1;
+			setHistoryIdx(prevIdx);
+			navigateTo(history[prevIdx], false);
+		} else {
+			setHistoryIdx(-1);
+			setPageResult(null);
+			setSearchItems([]);
+			setAddressInput("");
+			setErrorMsg(null);
+		}
+	};
+	const handleForward = () => {
+		if (historyIdx >= 0 && historyIdx < history.length - 1) {
+			const nextIdx = historyIdx + 1;
+			setHistoryIdx(nextIdx);
+			navigateTo(history[nextIdx], false);
+		}
+	};
+	const handleHome = () => {
+		setPageResult(null);
+		setSearchItems([]);
+		setActiveStreamUrl(null);
+		setErrorMsg(null);
+		setAddressInput("");
+	};
+	const handlePaste = async () => {
+		try {
+			const clip = await navigator.clipboard.readText();
+			if (!clip.trim()) {
+				setErrorMsg("Clipboard is empty.");
+				return;
+			}
+			const extracted = extractUrlFromSharedText(clip) || clip.trim();
+			setAddressInput(extracted);
+			navigateTo(extracted, true);
+		} catch {
+			setErrorMsg("Clipboard permission denied. Paste the URL in the address bar.");
+		}
+	};
+	const openSpeedDial = (site) => {
+		if (site.url.startsWith("/api/samples/")) {
+			inspectPageOrMedia(site.url);
+			return;
+		}
+		if (isNative) {
+			launchNativeWebView(site.url);
+			return;
+		}
+		navigateTo(site.url, true);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "px-4 py-4 max-w-4xl mx-auto w-full space-y-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rounded-2xl bg-white dark:bg-[#191919] border border-stone-200 dark:border-[#292929] p-2.5 space-y-2.5",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-1.5",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: handleBack,
+							disabled: historyIdx < 0 && !pageResult && searchItems.length === 0,
+							className: "min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-stone-600 dark:text-[#CCCCCC] hover:bg-stone-100 dark:hover:bg-[#242424] disabled:opacity-35",
+							"aria-label": "Browser Back",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, { className: "w-4 h-4" })
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: handleForward,
+							disabled: historyIdx < 0 || historyIdx >= history.length - 1,
+							className: "min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-stone-600 dark:text-[#CCCCCC] hover:bg-stone-100 dark:hover:bg-[#242424] disabled:opacity-35",
+							"aria-label": "Browser Forward",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, { className: "w-4 h-4" })
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => currentUrl ? void navigateTo(currentUrl, false) : handleHome(),
+							className: "min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-stone-600 dark:text-[#CCCCCC] hover:bg-stone-100 dark:hover:bg-[#242424]",
+							"aria-label": "Reload Page",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCw, { className: `w-4 h-4 ${loading ? "animate-spin text-[#FFD21F]" : ""}` })
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: handleHome,
+							className: "min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-stone-600 dark:text-[#CCCCCC] hover:bg-stone-100 dark:hover:bg-[#242424]",
+							"aria-label": "Browser Home",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(House, { className: "w-4 h-4" })
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+							onSubmit: (e) => {
+								e.preventDefault();
+								navigateTo(addressInput, true);
+							},
+							className: "flex-1 min-w-0 flex items-center gap-1.5 rounded-xl bg-stone-100 dark:bg-[#121212] border border-stone-200 dark:border-[#292929] focus-within:border-[#FFD21F] px-2.5",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Globe, { className: "w-4 h-4 text-stone-400 dark:text-[#999999] shrink-0" }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "text",
+									value: addressInput,
+									onChange: (e) => setAddressInput(e.target.value),
+									placeholder: "Paste URL (fb, youtube, x.com) or search...",
+									"aria-label": "Mini browser URL address bar",
+									className: "flex-1 min-w-0 bg-transparent text-xs sm:text-sm py-2.5 text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-[#888888] focus:outline-none"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => void handlePaste(),
+									className: "min-h-[36px] min-w-[36px] flex items-center justify-center text-[#B45309] dark:text-[#FFD21F]",
+									title: "Paste & Go",
+									"aria-label": "Paste URL from clipboard",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClipboardPaste, { className: "w-4 h-4" })
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => void navigateTo(addressInput, true),
+							disabled: loading || !addressInput.trim(),
+							className: "min-h-[44px] px-4 rounded-xl bg-[#FFD21F] text-[#121212] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50",
+							children: "Go"
+						})
+					]
+				}), (currentUrl || addressInput.trim()) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap items-center gap-2 pt-1 border-t border-stone-200 dark:border-[#242424]",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						disabled: inspecting || !(currentUrl || addressInput.trim()),
+						onClick: () => void inspectPageOrMedia(currentUrl || normalizeBrowserInput(addressInput).value, pageResult?.detectedStreams.map((s) => s.url)),
+						className: "flex-1 min-h-[44px] px-4 rounded-xl bg-[#FFD21F] text-[#121212] text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50",
+						children: [inspecting ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "w-4 h-4 animate-spin" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Inspect & Download Video" })]
+					}), isNative && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => void launchNativeWebView(currentUrl || normalizeBrowserInput(addressInput).value || "https://m.facebook.com"),
+						className: "min-h-[44px] px-4 rounded-xl border border-[#FFD21F]/60 text-[#B45309] dark:text-[#FFD21F] text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Smartphone, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Open Live WebView" })]
+					})]
+				})]
+			}),
+			statusMessage && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rounded-xl bg-[#FFD21F]/10 border border-[#FFD21F]/30 px-4 py-2.5 text-xs text-stone-800 dark:text-[#FFD21F] flex items-center gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "w-4 h-4 animate-spin shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: statusMessage })]
+			}),
+			errorMsg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				role: "alert",
+				className: "rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-600 dark:text-red-300",
+				children: errorMsg
+			}),
+			!pageResult && searchItems.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "space-y-4",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "flex items-center justify-between gap-2",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "text-base font-bold text-stone-900 dark:text-white",
+						children: "FlashDown Mini Browser"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "text-xs text-stone-500 dark:text-[#999999]",
+						children: isNative ? "Tap any site below to browse inside the app with automatic video detection and 1-tap download." : "Open any platform, paste any webpage URL, or inspect embedded streams right inside FlashDown."
+					})] })
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "grid grid-cols-2 sm:grid-cols-4 gap-3",
+					children: SPEED_DIAL_SITES.map((site) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => openSpeedDial(site),
+						className: "rounded-2xl bg-white dark:bg-[#191919] border border-stone-200 dark:border-[#292929] hover:border-[#FFD21F]/60 p-4 text-left transition flex flex-col gap-3 min-h-[112px]",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlatformIcon, {
+							platform: site.platform,
+							className: "w-9 h-9"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "min-w-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-sm font-semibold text-stone-900 dark:text-white truncate",
+								children: site.name
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-[11px] text-stone-500 dark:text-[#999999] truncate mt-0.5",
+								children: site.subtitle
+							})]
+						})]
+					}, site.id))
+				})]
+			}),
+			searchItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "space-y-3",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "text-xs font-semibold text-stone-500 dark:text-[#999999]",
+					children: "Video Search Results"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "grid grid-cols-1 sm:grid-cols-2 gap-3",
+					children: searchItems.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-2xl bg-white dark:bg-[#191919] border border-stone-200 dark:border-[#292929] overflow-hidden flex flex-col",
+						children: [item.thumbnailUrl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+							src: item.thumbnailUrl,
+							alt: item.title,
+							referrerPolicy: "no-referrer",
+							className: "w-full aspect-video object-cover"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "p-3.5 space-y-3 flex-1 flex flex-col justify-between",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs font-semibold line-clamp-2",
+								children: item.title
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-[11px] text-stone-500 dark:text-[#999999] mt-1",
+								children: item.channelTitle
+							})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => void navigateTo(item.watchUrl, true),
+									className: "flex-1 min-h-[44px] rounded-xl bg-[#FFD21F] text-[#121212] text-xs font-bold inline-flex items-center justify-center gap-1.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "w-3.5 h-3.5 fill-current" }), "Open in Browser"]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => void inspectPageOrMedia(item.watchUrl),
+									className: "min-h-[44px] px-3 rounded-xl border border-stone-300 dark:border-[#292929] text-xs font-semibold inline-flex items-center justify-center gap-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-3.5 h-3.5" }), "Inspect"]
+								})]
+							})]
+						})]
+					}, item.videoId))
+				})]
+			}),
+			pageResult && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "space-y-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rounded-2xl bg-white dark:bg-[#191919] border border-stone-200 dark:border-[#292929] p-4 space-y-3",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-start gap-3",
+							children: [
+								pageResult.thumbnailUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+									src: pageResult.thumbnailUrl,
+									alt: pageResult.title,
+									referrerPolicy: "no-referrer",
+									className: "w-20 h-14 rounded-xl object-cover shrink-0 border border-stone-200 dark:border-[#292929]"
+								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "w-12 h-12 rounded-xl bg-[#FFD21F]/15 text-[#FFD21F] flex items-center justify-center shrink-0",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Globe, { className: "w-5 h-5" })
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0 flex-1",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+											className: "text-sm font-bold text-stone-900 dark:text-white line-clamp-2",
+											children: pageResult.title
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+											className: "text-[11px] text-stone-500 dark:text-[#999999] truncate mt-0.5",
+											children: [
+												pageResult.hostname,
+												" · ",
+												pageResult.finalUrl
+											]
+										}),
+										pageResult.description && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-xs text-stone-600 dark:text-[#CCCCCC] line-clamp-2 mt-1.5",
+											children: pageResult.description
+										})
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+									href: pageResult.finalUrl,
+									target: "_blank",
+									rel: "noopener noreferrer",
+									className: "min-h-[44px] min-w-[44px] rounded-xl border border-stone-200 dark:border-[#292929] flex items-center justify-center text-stone-500 dark:text-[#CCCCCC] shrink-0",
+									"aria-label": "Open external browser",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExternalLink, { className: "w-4 h-4" })
+								})
+							]
+						})
+					}),
+					activeStreamUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rounded-2xl overflow-hidden border border-[#292929] bg-black aspect-video",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("video", {
+							src: resolveApiUrl(`/api/media/stream?url=${encodeURIComponent(activeStreamUrl)}&download=0`),
+							controls: true,
+							playsInline: true,
+							className: "w-full h-full"
+						})
+					}) : pageResult.embedUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rounded-2xl overflow-hidden border border-[#292929] bg-black aspect-video",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("iframe", {
+							src: pageResult.embedUrl,
+							title: pageResult.title,
+							className: "w-full h-full",
+							allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture",
+							allowFullScreen: true
+						})
+					}) : null,
+					pageResult.detectedStreams.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-2xl bg-white dark:bg-[#191919] border border-[#FFD21F]/40 p-4 space-y-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-2 text-xs font-bold text-[#B45309] dark:text-[#FFD21F]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Film, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [pageResult.detectedStreams.length, " Playable / Downloadable Stream(s) Found"] })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "space-y-2",
+							children: pageResult.detectedStreams.map((stream) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "rounded-xl bg-stone-50 dark:bg-[#121212] border border-stone-200 dark:border-[#292929] p-3 flex items-center justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-xs font-semibold truncate",
+										children: stream.label
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "text-[11px] text-stone-500 dark:text-[#999999] truncate",
+										children: [
+											stream.mimeType,
+											" · ",
+											stream.url
+										]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center gap-1.5 shrink-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => setActiveStreamUrl(stream.url),
+										className: "min-h-[40px] px-3 rounded-lg border border-stone-300 dark:border-[#292929] text-xs font-semibold",
+										children: "Play"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => void inspectPageOrMedia(stream.url),
+										className: "min-h-[40px] px-3 rounded-lg bg-[#FFD21F] text-[#121212] text-xs font-bold",
+										children: "Download"
+									})]
+								})]
+							}, stream.url))
+						})]
+					}),
+					pageResult.links.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-2xl bg-white dark:bg-[#191919] border border-stone-200 dark:border-[#292929] p-4 space-y-2.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-xs font-semibold text-stone-500 dark:text-[#999999]",
+							children: "Links Found on This Page (Tap to Navigate)"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "space-y-1.5 max-h-72 overflow-y-auto",
+							children: pageResult.links.map((lnk) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => void navigateTo(lnk.url, true),
+								className: "w-full min-h-[44px] px-3 py-2 rounded-xl bg-stone-50 dark:bg-[#121212] border border-stone-200 dark:border-[#292929] hover:border-[#FFD21F]/60 text-left flex items-center justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-xs font-medium text-stone-900 dark:text-white truncate",
+										children: lnk.title
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-[11px] text-stone-500 dark:text-[#888888] truncate",
+										children: lnk.url
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, { className: "w-3.5 h-3.5 text-[#FFD21F] shrink-0" })]
+							}, lnk.url))
+						})]
+					})
+				]
+			})
+		]
+	});
+};
 // src/pages/DownloadPage.tsx
 var DownloadPage = ({ onInspectResult, recentTasks }) => {
 	const navigate = useNavigate();
+	const [searchParams] = useSearchParams();
 	const { settings } = useSettings();
-	const [category, setCategory] = (0, import_react.useState)("search");
+	const initialTabParam = searchParams.get("tab");
+	const initialBrowserUrl = searchParams.get("url") || void 0;
+	const [category, setCategory] = (0, import_react.useState)(initialTabParam === "browser" || initialTabParam === "youtube" || initialTabParam === "music" || initialTabParam === "more" ? initialTabParam : "search");
 	const [inputVal, setInputVal] = (0, import_react.useState)("");
 	const [loading, setLoading] = (0, import_react.useState)(false);
 	const [errorMsg, setErrorMsg] = (0, import_react.useState)(null);
@@ -7886,6 +8583,10 @@ var DownloadPage = ({ onInspectResult, recentTasks }) => {
 	(0, import_react.useEffect)(() => {
 		getSearchHistory().then(setSearchHistory);
 	}, []);
+	(0, import_react.useEffect)(() => {
+		const tabParam = searchParams.get("tab");
+		if (tabParam === "browser" || tabParam === "search" || tabParam === "youtube" || tabParam === "music" || tabParam === "more") setCategory(tabParam);
+	}, [searchParams]);
 	(0, import_react.useEffect)(() => {
 		if (!settings.autoDetectClipboard) return;
 		const checkClipboard = async () => {
@@ -7968,9 +8669,10 @@ var DownloadPage = ({ onInspectResult, recentTasks }) => {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("header", {
 				className: "sticky top-0 z-30 bg-[#f5f5f4]/95 dark:bg-[#121212]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#292929]/70 pt-safe",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "flex items-center justify-center sm:justify-start gap-4 sm:gap-7 px-4 max-w-4xl mx-auto",
+					className: "flex items-center justify-center sm:justify-start gap-3 sm:gap-6 px-4 max-w-4xl mx-auto overflow-x-auto",
 					children: [
 						["search", "Search"],
+						["browser", "Browser"],
 						["youtube", "YouTube"],
 						["music", "Music"],
 						["more", "More"]
@@ -7983,6 +8685,10 @@ var DownloadPage = ({ onInspectResult, recentTasks }) => {
 						}, id);
 					})
 				})
+			}),
+			category === "browser" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MiniBrowserPanel, {
+				initialUrl: initialBrowserUrl,
+				onInspectResult
 			}),
 			category === "search" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "relative flex-1 px-4 pt-6 pb-8 space-y-7 max-w-3xl mx-auto w-full",
@@ -8781,10 +9487,10 @@ var MediaPlayerModal = ({ item, playlist, onSelectTrack, onClose, onPlayed }) =>
 	});
 };
 // src/App.tsx
-var PlayPage = (0, import_react.lazy)(() => __vitePreload(() => import("./PlayPage-CX163gnG.js").then((m) => ({ default: m.PlayPage })), __vite__mapDeps([0,1,2,3])));
-var SettingsPage = (0, import_react.lazy)(() => __vitePreload(() => import("./SettingsPage-D8rdbRWf.js").then((m) => ({ default: m.SettingsPage })), __vite__mapDeps([4,1,2,3])));
-var ShareTargetPage = (0, import_react.lazy)(() => __vitePreload(() => import("./ShareTargetPage-iyPYQG0m.js").then((m) => ({ default: m.ShareTargetPage })), __vite__mapDeps([5,1,2])));
-var AdminPage = (0, import_react.lazy)(() => __vitePreload(() => import("./AdminPage-DnNA0ThJ.js").then((m) => ({ default: m.AdminPage })), __vite__mapDeps([6,1,2])));
+var PlayPage = (0, import_react.lazy)(() => __vitePreload(() => import("./PlayPage-zvND94Di.js").then((m) => ({ default: m.PlayPage })), __vite__mapDeps([0,1,2,3])));
+var SettingsPage = (0, import_react.lazy)(() => __vitePreload(() => import("./SettingsPage-DZE6n5tQ.js").then((m) => ({ default: m.SettingsPage })), __vite__mapDeps([4,1,2,3])));
+var ShareTargetPage = (0, import_react.lazy)(() => __vitePreload(() => import("./ShareTargetPage-Cqk7ahDL.js").then((m) => ({ default: m.ShareTargetPage })), __vite__mapDeps([5,1,2])));
+var AdminPage = (0, import_react.lazy)(() => __vitePreload(() => import("./AdminPage-DH_wrmNa.js").then((m) => ({ default: m.AdminPage })), __vite__mapDeps([6,1,2])));
 var queryClient = new QueryClient({ defaultOptions: { queries: {
 	staleTime: 3e4,
 	retry: 1
@@ -8797,8 +9503,9 @@ var FlashDownRoutes = () => {
 	const [playingQueue, setPlayingQueue] = (0, import_react.useState)([]);
 	const [shareSimOpen, setShareSimOpen] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
+		getApiHealth().catch(() => {});
 		getFirestoreRuntimeConfig().then((cfg) => {
-			if (cfg?.liveHostingUrl && isNativeCapacitorApp()) setCustomApiBaseUrl(cfg.liveHostingUrl);
+			if (cfg?.liveHostingUrl && isNativeCapacitorApp() && !isEphemeralPreviewHost(cfg.liveHostingUrl)) setCustomApiBaseUrl(cfg.liveHostingUrl);
 		}).catch(() => {});
 	}, []);
 	const activeDownloadsCount = tasks.filter((t) => t.status === "downloading" || t.status === "queued").length;
@@ -8892,7 +9599,16 @@ var FlashDownRoutes = () => {
 				onClose: () => setInspectResult(null),
 				onStartDownload: (format, force) => inspectResult?.metadata ? startDownload(inspectResult.metadata, format, force) : { started: false },
 				onOpenStatusSaver: () => navigate("/settings?tool=whatsapp"),
-				onReinspect: (url) => void handleDownloadAgain(url)
+				onReinspect: (url) => void handleDownloadAgain(url),
+				onOpenMiniBrowser: (url) => {
+					if (supportsNativeMiniBrowser()) openNativeMiniBrowser(url).then(async (bRes) => {
+						if (bRes.action === "inspect" && bRes.pageUrl) {
+							const next = await inspectMediaUrl(bRes.pageUrl, void 0, bRes.detectedMediaUrls);
+							setInspectResult(next);
+						}
+					});
+					else navigate(`/?tab=browser&url=${encodeURIComponent(url)}`);
+				}
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MediaPlayerModal, {
 				item: playingItem,
@@ -8916,4 +9632,4 @@ function App() {
 }
 // src/main.tsx
 (0, import_client.createRoot)(document.getElementById("root")).render(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(App, {}));
-export { CircleCheck as A, isNativeCapacitorApp as B, MessageCircle as C, ExternalLink as D, Film as E, getAndroidArtifacts as F, deleteVaultItem as G, setCustomApiBaseUrl as H, inspectMediaUrl as I, setVaultPinHash as J, getVaultItems as K, updateAdminConfig as L, createLucideIcon as M, useSocialAuth as N, Download as O, getAdminOverview as P, DEFAULT_REMOTE_API_BASE as R, Music as S, LoaderCircle as T, useAuth as U, resolveApiUrl as V, addVaultItem as W, saveFirestoreRuntimeConfig as X, getFirestoreRuntimeConfig as Y, Share2 as _, useSettings as a, Play as b, formatDuration as c, hashPin as d, X as f, ShieldAlert as g, ShieldCheck as h, PWAInstallButton as i, Check as j, Copy as k, formatEta as l, Smartphone as m, AdmobConsentStatus as n, PlatformIcon as o, Trash2 as p, getVaultPinHash as q, WebPlugin as r, formatBytes as s, extractUrlFromSharedText as t, formatSpeed as u, Search as v, LogIn as w, Pause as x, RefreshCw as y, getApiBaseUrl as z };
+export { getFirestoreRuntimeConfig as $, ExternalLink as A, inspectMediaUrl as B, Pause as C, LoaderCircle as D, LogIn as E, ArrowLeft as F, resolveApiUrl as G, DEFAULT_REMOTE_API_BASE as H, createLucideIcon as I, addVaultItem as J, setCustomApiBaseUrl as K, useSocialAuth as L, Copy as M, CircleCheck as N, Globe as O, Check as P, setVaultPinHash as Q, getAdminOverview as R, Play as S, MessageCircle as T, getApiBaseUrl as U, updateAdminConfig as V, isNativeCapacitorApp as W, getVaultItems as X, deleteVaultItem as Y, getVaultPinHash as Z, ShieldCheck as _, WebPlugin as a, Search as b, PlatformIcon as c, formatEta as d, saveFirestoreRuntimeConfig as et, formatSpeed as f, Smartphone as g, Trash2 as h, supportsNativeMiniBrowser as i, Download as j, Film as k, formatBytes as l, X as m, AdmobConsentStatus as n, PWAInstallButton as o, hashPin as p, useAuth as q, openNativeMiniBrowser as r, useSettings as s, extractUrlFromSharedText as t, formatDuration as u, ShieldAlert as v, Music as w, RefreshCw as x, Share2 as y, getAndroidArtifacts as z };

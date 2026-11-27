@@ -5,6 +5,7 @@ import {
   Download,
   ExternalLink,
   Film,
+  Globe,
   LogIn,
   Music,
   Play,
@@ -26,6 +27,7 @@ interface FormatBottomSheetProps {
   ) => { started: boolean; reason?: 'duplicate' | 'wifi_only' };
   onOpenStatusSaver?: () => void;
   onReinspect?: (url: string) => void;
+  onOpenMiniBrowser?: (url: string) => void;
 }
 
 export const FormatBottomSheet: React.FC<FormatBottomSheetProps> = ({
@@ -34,6 +36,7 @@ export const FormatBottomSheet: React.FC<FormatBottomSheetProps> = ({
   onStartDownload,
   onOpenStatusSaver,
   onReinspect,
+  onOpenMiniBrowser,
 }) => {
   const {
     connections,
@@ -397,6 +400,20 @@ export const FormatBottomSheet: React.FC<FormatBottomSheetProps> = ({
                     {permission.officialActionLabel || `Open on ${result.platformName}`}
                   </a>
                 )
+              )}
+              {onOpenMiniBrowser && (metadata?.officialWatchUrl || metadata?.sourceUrl) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = metadata.officialWatchUrl || metadata.sourceUrl;
+                    onClose();
+                    onOpenMiniBrowser(target);
+                  }}
+                  className="flex-1 min-h-[48px] rounded-xl border border-[#FFD21F]/50 text-[#B45309] dark:text-[#FFD21F] font-semibold text-sm flex items-center justify-center gap-2"
+                >
+                  <Globe className="w-4 h-4" />
+                  Mini Browser
+                </button>
               )}
             </div>
           )}

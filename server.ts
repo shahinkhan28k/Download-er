@@ -24,7 +24,7 @@ async function createServer() {
   app.use('/api', (req, res, next) => {
     const origin = req.headers.origin;
     const allowedOriginPattern =
-      /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|(capacitor|ionic|app):\/\/localhost|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app)$/i;
+      /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|(capacitor|ionic|app):\/\/localhost|https:\/\/download-er-com\.onrender\.com|https:\/\/[a-z0-9-]+\.onrender\.com|https:\/\/ais-(dev|pre)-[a-z0-9-]+\.run\.app)$/i;
     const reqHost = typeof req.headers.host === 'string' ? req.headers.host : '';
     const isAllowedCustomDomain =
       Boolean(origin) &&

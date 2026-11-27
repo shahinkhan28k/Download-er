@@ -579,6 +579,10 @@
     margin-top: var(--spacing);
   }
 
+  .mt-1\.5 {
+    margin-top: calc(var(--spacing) * 1.5);
+  }
+
   .mt-3 {
     margin-top: calc(var(--spacing) * 3);
   }
@@ -722,6 +726,10 @@
     max-height: calc(var(--spacing) * 48);
   }
 
+  .max-h-72 {
+    max-height: calc(var(--spacing) * 72);
+  }
+
   .max-h-\[60vh\] {
     max-height: 60vh;
   }
@@ -772,6 +780,10 @@
 
   .min-h-\[56px\] {
     min-height: 56px;
+  }
+
+  .min-h-\[112px\] {
+    min-height: 112px;
   }
 
   .min-h-\[126px\] {
@@ -1249,6 +1261,10 @@
 
   .border-\[\#FFD21F\] {
     border-color: #ffd21f;
+  }
+
+  .border-\[\#FFD21F\]\/30 {
+    border-color: oklab(87.747% -.00775948 .174314 / .3);
   }
 
   .border-\[\#FFD21F\]\/40 {
@@ -2273,6 +2289,10 @@
     opacity: .3;
   }
 
+  .disabled\:opacity-35:disabled {
+    opacity: .35;
+  }
+
   .disabled\:opacity-50:disabled {
     opacity: .5;
   }
@@ -2338,8 +2358,8 @@
       justify-content: flex-start;
     }
 
-    .sm\:gap-7 {
-      gap: calc(var(--spacing) * 7);
+    .sm\:gap-6 {
+      gap: calc(var(--spacing) * 6);
     }
 
     .sm\:rounded-3xl {
@@ -2366,6 +2386,11 @@
     .sm\:text-4xl {
       font-size: var(--text-4xl);
       line-height: var(--tw-leading, var(--text-4xl--line-height));
+    }
+
+    .sm\:text-sm {
+      font-size: var(--text-sm);
+      line-height: var(--tw-leading, var(--text-sm--line-height));
     }
   }
 
@@ -2420,6 +2445,10 @@
 
   :where(.dark\:divide-\[\#292929\]\/70:where(.dark, .dark *) > :not(:last-child)) {
     border-color: oklab(28.094% 1.49012e-8 1.49012e-8 / .7);
+  }
+
+  .dark\:border-\[\#242424\]:where(.dark, .dark *) {
+    border-color: #242424;
   }
 
   .dark\:border-\[\#292929\]:where(.dark, .dark *) {
@@ -2531,6 +2560,10 @@
     }
   }
 
+  .dark\:placeholder\:text-\[\#888888\]:where(.dark, .dark *)::placeholder {
+    color: #888;
+  }
+
   .dark\:placeholder\:text-\[\#999999\]:where(.dark, .dark *)::placeholder {
     color: #999;
   }
@@ -2550,6 +2583,10 @@
 
     .dark\:hover\:bg-\[\#191919\]:where(.dark, .dark *):hover {
       background-color: #191919;
+    }
+
+    .dark\:hover\:bg-\[\#242424\]:where(.dark, .dark *):hover {
+      background-color: #242424;
     }
 
     .dark\:hover\:bg-\[\#292929\]:where(.dark, .dark *):hover {

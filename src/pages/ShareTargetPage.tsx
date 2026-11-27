@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, RefreshCw, Share2, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Globe, Loader2, RefreshCw, Share2, ShieldAlert } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { openNativeMiniBrowser, supportsNativeMiniBrowser } from '../native/miniBrowserBridge';
 import { extractUrlFromSharedText } from '../providers/platformRegistry';
 import { inspectMediaUrl } from '../services/apiClient';
 import { useSettings } from '../settings/SettingsContext';
@@ -68,7 +69,11 @@ export const ShareTargetPage: React.FC<ShareTargetPageProps> = ({
     void (async () => {
       try {
         setMessage(`Inspecting shared link: ${extracted}`);
-        const res = await inspectMediaUrl(extracted, controller.signal);
+        const res = await inspectMediaUrl(extracted, controller.signal, undefined, (retryMsg) => {
+          if (!controller.signal.aborted) {
+            setMessage(`${retryMsg}\n${extracted}`);
+          }
+        });
         if (controller.signal.aborted) return;
 
         setInspectResult(res);
@@ -127,7 +132,7 @@ export const ShareTargetPage: React.FC<ShareTargetPageProps> = ({
           {message}
         </p>
 
-        <div className="flex gap-2 pt-2">
+        <div className="flex flex-wrap gap-2 pt-2">
           <button
             onClick={() => navigate('/')}
             className="flex-1 min-h-[44px] rounded-xl border border-stone-300 dark:border-[#292929] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
@@ -142,6 +147,31 @@ export const ShareTargetPage: React.FC<ShareTargetPageProps> = ({
             >
               <RefreshCw className="w-4 h-4" />
               Retry
+            </button>
+          )}
+          {extracted && (
+            <button
+              onClick={() => {
+                if (supportsNativeMiniBrowser()) {
+                  void openNativeMiniBrowser(extracted).then(async (bRes) => {
+                    if (bRes.action === 'inspect' && bRes.pageUrl) {
+                      const next = await inspectMediaUrl(
+                        bRes.pageUrl,
+                        undefined,
+                        bRes.detectedMediaUrls
+                      );
+                      setInspectResult(next);
+                      onOpenFormatSheetRef.current(next);
+                    }
+                  });
+                } else {
+                  navigate(`/?tab=browser&url=${encodeURIComponent(extracted)}`);
+                }
+              }}
+              className="w-full min-h-[44px] rounded-xl border border-[#FFD21F]/50 text-[#B45309] dark:text-[#FFD21F] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <Globe className="w-4 h-4" />
+              Open in Mini Browser
             </button>
           )}
           {inspectResult && (

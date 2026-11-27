@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 export const inspectMediaSchema = z.object({
   url: z.string().trim().min(1, 'Please enter a media URL.').max(2048, 'URL is too long.'),
+  capturedStreamUrls: z.array(z.string().trim().max(2048)).max(5).optional(),
+});
+
+export const browserInspectPageSchema = z.object({
+  url: z.string().trim().min(1, 'Please enter a web URL.').max(2048, 'URL is too long.'),
 });
 
 export const streamMediaQuerySchema = z.object({

@@ -18,6 +18,8 @@ import {
   sanitizeFilename,
   validateSafeRemoteUrl,
 } from '../../server/security/ssrfGuard';
+import { isEphemeralPreviewHost } from '../config/apiBase';
+import { inspectBrowserPage } from '../../server/services/browserInspectorService';
 import {
   buildAuthorizationUrl,
   getProviderCatalog,
@@ -152,20 +154,37 @@ describe('Social OAuth Service & Unified Domain Linking', () => {
     expect(isValidSocialProvider('facebook')).toBe(true);
     expect(isValidSocialProvider('unknown_provider' as string)).toBe(false);
 
-    const origin = 'https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app';
+    const origin = 'https://download-er-com.onrender.com';
     const res = buildAuthorizationUrl('facebook', 'session_test_1', origin);
     expect(res.callbackUrl).toBe(`${origin}/api/social-auth/facebook/callback`);
     expect(res.requiredEnvVars).toEqual(['FACEBOOK_APP_ID', 'FACEBOOK_APP_SECRET']);
   });
 
-  it('rejects untrusted redirect origins and allows trusted Run/localhost origins', () => {
+  it('rejects untrusted redirect origins and allows trusted Render/Run/localhost origins', () => {
     const fakeReq = { headers: {} } as unknown as import('express').Request;
+    const renderOrigin = 'https://download-er-com.onrender.com';
     const trustedOrigin =
       'https://ais-dev-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app';
+    expect(resolveSafeAppOrigin(fakeReq, renderOrigin)).toBe(renderOrigin);
     expect(resolveSafeAppOrigin(fakeReq, trustedOrigin)).toBe(trustedOrigin);
     expect(resolveSafeAppOrigin(fakeReq, 'https://evil.example.com')).not.toBe(
       'https://evil.example.com'
     );
   });
 });
+
+describe('Mini Browser & Render Production Domain Guard', () => {
+  it('identifies ephemeral preview hosts while keeping production Render URLs', () => {
+    expect(
+      isEphemeralPreviewHost('https://ais-pre-nu2pqgc6kwdbykygmteymf-164353226431.asia-east1.run.app')
+    ).toBe(true);
+    expect(isEphemeralPreviewHost('https://download-er-com.onrender.com')).toBe(false);
+  });
+
+  it('blocks private/localhost URLs in browser page inspection', async () => {
+    await expect(inspectBrowserPage('http://127.0.0.1:3000/secret')).rejects.toThrow();
+    await expect(inspectBrowserPage('http://169.254.169.254/latest/meta-data')).rejects.toThrow();
+  });
+});
+
 
